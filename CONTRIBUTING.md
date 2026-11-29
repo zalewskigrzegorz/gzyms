@@ -23,4 +23,5 @@ Gzyms is built for people who get lost in walls of text and in screens full of s
 - **Short words.** Short sentences. No `;` and no `—` in UI text.
 - **Errors stay visible.** Something that cannot get its data greys out and says what broke and how to fix it. It never shows old numbers as if they were fresh.
 - **The same word everywhere.** A state has one name and one glyph on the bar, in its popup and in the docs.
+- **Irreversible rows are never pre-selected.** A row that saves or changes something irreversibly is not pre-selected, even as the only row (Enter on an empty selection does nothing), always shows a confirmation banner, and is named plainly ("Flag this moment", not "Mark").
 - **Keys first.** Every new control is reachable with j k h l, Enter and Esc.
