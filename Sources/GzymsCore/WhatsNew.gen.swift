@@ -137,4 +137,13 @@ The notes Gzyms shows once after an update to this version. Only the "- " lines 
 - The light around the agents pill keeps running while any agent works, also when another one waits for you.
 
 """##,
+    "0.3.1": ##"""
+# 0.3.1
+
+The notes Gzyms shows once after an update to this version. Only the "- " lines are shown.
+
+- After you plug in or unplug a monitor, clicking a notification no longer sends the next banners to the middle of the screen. They land top right again.
+- The "while you were away" note counts only what came while you were away, and stays quiet when nothing new came. A quick screen share no longer brings back an old count.
+
+"""##,
 ]
