@@ -877,10 +877,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if notes.banner != nil { notesChanged() }  // its hint row follows the mode
         if actions.contains(.palette) { showPalette() }
         if actions.contains(.playPause) { playPauseMain() }
+        if actions.contains(.muteMic) { chords.onMute() }
         guard let p = navPanel else { return }
         for a in actions {
             switch a {
-            case .banner, .preview, .palette, .playPause: break
+            case .banner, .preview, .palette, .playPause, .muteMic: break
             case .open(let id): p.popups.open = id
             case .move(let by): p.popups.move(by)
             case .choose: p.popups.choose()

@@ -1147,6 +1147,7 @@ private struct ShortcutsTab: View {
                 LetterRow(title: "Previous waiting banner", key: "prev", letter: config.verbs.prev, config: config, write: write)
                 LetterRow(title: "Clear a list (press twice)", key: "clear", letter: config.verbs.clear, config: config, write: write)
                 LetterRow(title: "Play or pause", key: "playpause", letter: config.verbs.playpause, config: config, write: write)
+                LetterRow(title: "Mute or unmute the microphone", key: "mute", letter: config.verbs.mute, config: config, write: write)
             }
             Section(title: "Global") {
                 ShortcutRow(title: "Mute or unmute the microphone", shortcut: config.micShortcut, recording: recording) {
@@ -2413,8 +2414,7 @@ private struct LetterRow: View {
                         warning = "Pick a letter a to z, not h j k l f"
                         return .handled
                     }
-                    // Play or pause may share a letter: a banner's verb wins while one is up.
-                    if key != "playpause", let clash = config.verbs.all.first(where: { $0.key != key && $0.letter == c }) {
+                    if let clash = config.verbs.every.first(where: { $0.key != key && $0.letter == c }) {
                         warning = "Already used for \(clash.key)"
                         return .handled
                     }
