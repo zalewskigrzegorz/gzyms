@@ -396,6 +396,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// What `ScreenSharing` said last; nil = macOS no longer answers.
     private var screenShared: Bool?
+    private var sharingGate = SharingGate()
 
     /// Once a second: macOS sends no event when capture starts.
     private func startSharingWatch() {
@@ -408,7 +409,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let watched = ScreenSharing.now()
         if watched == nil, screenShared != nil { log("sharing: macOS no longer says whether the screen is shared, banners show as usual") }
         screenShared = watched
-        let on = watched == true && model.config.quietSharing
+        let on = sharingGate.read(watched) && model.config.quietSharing
         guard on != notes.sharing else { return }
         quietChange { notes.setSharing(on, now: ProcessInfo.processInfo.systemUptime) }
         log(on ? "sharing: the screen is shared, notifications go quietly to their lists" : "sharing: off, banners show again")
@@ -1829,19 +1830,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// worked, a click on it shows the file in Finder.
     private func saveMark(_ note: String, openedAt: Date) {
         let dir = Paths.logsDir(home: FileManager.default.homeDirectoryForCurrentUser)
-        // shortcut: a log that rotated in the last 5 min loses its older half (gzyms.log.1), add it if a mark comes out short.
-        let logs = ["gzyms.log", "anomalies.jsonl"].map { ($0, (try? String(contentsOf: dir.appendingPathComponent($0), encoding: .utf8)) ?? "") }
         let file = dir.appendingPathComponent("marks").appendingPathComponent(Marks.fileName(openedAt))
-        do {
-            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Marks.text(note: note, openedAt: openedAt, now: Date(), logs: logs).write(to: file, atomically: true, encoding: .utf8)
-            log("mark: saved \(file.lastPathComponent)")
-            post(GzymsNotification(id: "\(Self.markPrefix)\(file.lastPathComponent)", app: nil, level: .info, title: "Moment flagged", subtitle: nil,
-                                   body: "Click to show it in Finder.", link: nil, altLink: nil, sound: nil, at: Date()))
-        } catch {
-            log("mark: could not save \(file.lastPathComponent): \(error.localizedDescription)")
-            post(GzymsNotification(id: "mark-failed", app: nil, level: .warning, title: "Could not flag the moment", subtitle: nil,
-                                   body: error.localizedDescription, link: nil, altLink: nil, sound: nil, at: Date()))
+        // Off the main thread: the logs are megabytes. shortcut: a log that rotated in the last 5 min loses its older half
+        // (gzyms.log.1), and the tail is 512 KB; add the older file if a mark comes out short.
+        DispatchQueue.global(qos: .utility).async {
+            let saved = Result<Void, Error> {
+                let logs = ["gzyms.log", "anomalies.jsonl"].map { ($0, Marks.tail(of: dir.appendingPathComponent($0))) }
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Marks.text(note: note, openedAt: openedAt, now: Date(), logs: logs).write(to: file, atomically: true, encoding: .utf8)
+            }
+            DispatchQueue.main.async { MainActor.assumeIsolated { [weak self] in
+                switch saved {
+                case .success:
+                    log("mark: saved \(file.lastPathComponent)")
+                    self?.post(GzymsNotification(id: "\(Self.markPrefix)\(file.lastPathComponent)", app: nil, level: .info, title: "Moment flagged", subtitle: nil,
+                                                 body: "Click to show it in Finder.", link: nil, altLink: nil, sound: nil, at: Date()))
+                case .failure(let error):
+                    log("mark: could not save \(file.lastPathComponent): \(error.localizedDescription)")
+                    self?.post(GzymsNotification(id: "mark-failed", app: nil, level: .warning, title: "Could not flag the moment", subtitle: nil,
+                                                 body: error.localizedDescription, link: nil, altLink: nil, sound: nil, at: Date()))
+                }
+            } }
         }
     }
 

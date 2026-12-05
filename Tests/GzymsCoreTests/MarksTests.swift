@@ -2,6 +2,23 @@ import Foundation
 import Testing
 @testable import GzymsCore
 
+@Test(arguments: [
+    (10, "line 1\nline 2\nline 3\n", "line 3\n"),                    // cut inside line 2: its tail is dropped
+    (14, "line 1\nline 2\nline 3\n", "line 2\nline 3\n"),           // cut exactly at the start of line 2: kept
+    (100, "line 1\nline 2\nline 3\n", "line 1\nline 2\nline 3\n"), // short file: all of it
+    (3, "line 1\nline 2\n", ""),                                    // no whole line fits
+])
+func tailDropsTheLineTheCutBroke(maxBytes: Int, content: String, expected: String) throws {
+    let f = FileManager.default.temporaryDirectory.appendingPathComponent("marks-tail-\(UUID().uuidString).log")
+    defer { try? FileManager.default.removeItem(at: f) }
+    try content.write(to: f, atomically: true, encoding: .utf8)
+    #expect(Marks.tail(of: f, maxBytes: maxBytes) == expected)
+}
+
+@Test func tailOfAMissingLogIsEmpty() {
+    #expect(Marks.tail(of: URL(filePath: "/nonexistent/gzyms.log")) == "")
+}
+
 @Test func markKeepsTheLinesAroundIt() {
     let opened = Date(timeIntervalSince1970: 1_800_000_000)  // 2027-01-15T08:00:00Z
     let log = """
