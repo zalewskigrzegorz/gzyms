@@ -1,5 +1,5 @@
 {
-  "count": 108,
+  "count": 109,
   "updated": "2026-12-05",
   "features": [
     "gzyms notify command",
@@ -51,7 +51,8 @@
     "Device check before joining a meeting",
     "Leader key mode with hints over the bar",
     "Banner keys (open, dismiss, second action, snooze, next, previous)",
-    "Play or pause what is playing from the keyboard: leader, then P",
+    "Play or pause what is playing from the keyboard: leader, then S",
+    "Mute or unmute the microphone from the keyboard: leader, then M",
     "Trackpad gestures on a banner (two-finger click, swipe to dismiss)",
     "Banner hints on hover, clickable",
     "Named second action on a banner",

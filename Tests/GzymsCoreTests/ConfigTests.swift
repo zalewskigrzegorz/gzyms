@@ -142,11 +142,11 @@ import Testing
     #expect(bad.problems.count == 2)
 }
 
-@Test func verbsAreSevenDifferentLettersOutsideHJKLF() {
+@Test func verbsAreNineDifferentLettersOutsideHJKLF() {
     #expect(GzymsConfig.defaults.verbs == Verbs())
-    let load = loadConfig(toml: "[keys.verbs]\nopen = \"e\"\nsnooze = \"s\"\nnext = \"m\"\nclear = \"c\"\n")
+    let load = loadConfig(toml: "[keys.verbs]\nopen = \"e\"\nsnooze = \"q\"\nnext = \"u\"\nclear = \"c\"\n")
     #expect(load.problems == [])
-    #expect(load.config.verbs == Verbs(open: "e", snooze: "s", next: "m", clear: "c"))
+    #expect(load.config.verbs == Verbs(open: "e", snooze: "q", next: "u", clear: "c"))
     for bad in ["next = \"o\"", "prev = \"n\"", "open = \"x\"", "open = \"oo\"", "open = \"j\"", "open = \"f\"", "open = \"1\"",
                 "clear = \"x\"", "open = \"d\""] {
         let load = loadConfig(toml: "[keys.verbs]\n" + bad)
@@ -156,14 +156,17 @@ import Testing
     #expect(loadConfig(toml: "[keys.verbs]\nloud = \"q\"").problems == ["keys.verbs.loud: unknown key, ignored"])
 }
 
-@Test func playPauseLetterMayShareOneWithABannerVerb() {
-    #expect(Verbs().playpause == "p" && Verbs().prev == "p")
-    let load = loadConfig(toml: "[keys.verbs]\nplaypause = \"m\"\n")
-    #expect(load.problems == [] && load.config.verbs == Verbs(playpause: "m"))
-    for bad in ["playpause = \"j\"", "playpause = \"pp\"", "playpause = \"1\""] {
+@Test func leaderLettersDefaultToSAndMAndNeverShareOneWithABannerVerb() {
+    #expect(Verbs().playpause == "s" && Verbs().mute == "m")
+    #expect(Set(Verbs().every.map(\.letter)).count == 9)
+    let load = loadConfig(toml: "[keys.verbs]\nplaypause = \"u\"\nmute = \"t\"\n")
+    #expect(load.problems == [] && load.config.verbs == Verbs(playpause: "u", mute: "t"))
+    for bad in ["playpause = \"j\"", "playpause = \"pp\"", "playpause = \"1\"", "playpause = \"p\"", "playpause = \"o\"", "playpause = \"m\"",
+                "mute = \"f\"", "mute = \"n\"", "mute = \"s\"", "mute = \"x\"", "prev = \"s\"", "snooze = \"m\"", "clear = \"s\""] {
         let load = loadConfig(toml: "[keys.verbs]\n" + bad)
         #expect(load.config.verbs == Verbs(), "\(bad)")
         #expect(load.problems.count == 1 && load.problems[0].hasPrefix("keys.verbs"), "\(bad): \(load.problems)")
+        #expect(load.problems[0].hasSuffix("kept o x z a n p d s m"), "\(load.problems)")
     }
 }
 
@@ -309,7 +312,7 @@ import Testing
 @Test func keysHintCharsDropVerbs() {
     #expect(GzymsConfig.defaults.hintChars == KeyNav.defaultHintChars)
     let some = loadConfig(toml: "[keys]\nhint_chars = \"asdfgqwer\"")
-    #expect(some.config.hintChars == "sgqwer")
+    #expect(some.config.hintChars == "gqwer")
     #expect(some.problems.contains { $0.contains("keys.hint_chars") })
     let short = loadConfig(toml: "[keys]\nhint_chars = \"hjkx\"")
     #expect(short.config.hintChars == KeyNav.defaultHintChars)

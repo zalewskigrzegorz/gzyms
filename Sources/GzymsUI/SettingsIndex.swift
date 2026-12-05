@@ -45,6 +45,7 @@ extension SettingsTab {
         .init(.shortcuts, "Keyboard mode", "Previous waiting banner", "letter"),
         .init(.shortcuts, "Keyboard mode", "Clear a list (press twice)", "letter"),
         .init(.shortcuts, "Keyboard mode", "Play or pause", "letter music media"),
+        .init(.shortcuts, "Keyboard mode", "Mute or unmute the microphone", "letter mic"),
         .init(.shortcuts, "Global", "Mute or unmute the microphone", "mic shortcut hotkey"),
         .init(.shortcuts, "macOS menu bar", "Show it while you hold", "menu"),
         .init(.sounds, "Sounds", "Sounds", "chime alert"),

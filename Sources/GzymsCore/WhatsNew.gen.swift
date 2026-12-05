@@ -151,7 +151,7 @@ The notes Gzyms shows once after an update to this version. Only the "- " lines 
 
 The notes Gzyms shows once after an update to this version. Only the "- " lines are shown.
 
-- Leader, then P: play or pause what is playing. No popup, no mouse. The letter is in Settings → Shortcuts.
+- Leader, then S: play or pause what is playing. Leader, then M: mute or unmute the microphone. No popup, no mouse. Both letters are in Settings → Shortcuts.
 - Notification filters hide a banner by its text. Settings → Apps → an app → More → Hide when the text matches, for example `^bot` for Slack bots. The row counts what it hid.
 
 """##,

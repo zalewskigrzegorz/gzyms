@@ -33,25 +33,26 @@ public enum ChordAction: Equatable, Sendable { case open, dismiss, alt, snooze(m
 /// waiting banners too.
 public struct Verbs: Equatable, Sendable {
     public var open = "o", dismiss = "x", alt = "a", snooze = "z", next = "n", prev = "p", clear = "d"
-    /// Leader, then this: play or pause what the music pill shows. Not in `all`: it may share a letter with a banner verb
-    /// (p is also `prev`), and while a banner is up the banner's verb wins.
-    public var playpause = "p"
+    /// Leader, then this: play or pause what the music pill shows. Not in `all` (not a banner verb), but never shared with one.
+    public var playpause = "s"
+    /// Leader, then this: mute or unmute the microphone, like `[shortcuts] mic_mute`.
+    public var mute = "m"
     public init(open: String = "o", dismiss: String = "x", alt: String = "a", snooze: String = "z", next: String = "n", prev: String = "p",
-                clear: String = "d", playpause: String = "p") {
+                clear: String = "d", playpause: String = "s", mute: String = "m") {
         self.open = open; self.dismiss = dismiss; self.alt = alt; self.snooze = snooze; self.next = next; self.prev = prev; self.clear = clear
-        self.playpause = playpause
+        self.playpause = playpause; self.mute = mute
     }
 
     /// Every letter with a job, each once: never a hint.
-    public var letters: String {
-        var seen = Set<Character>()
-        return String((all.map(\.letter).joined() + playpause).filter { seen.insert($0).inserted })
-    }
+    public var letters: String { every.map(\.letter).joined() }
 
-    /// Every letter by its config key.
+    /// The banner's letters by their config key.
     public var all: [(key: String, letter: String)] {
         [("open", open), ("dismiss", dismiss), ("snooze", snooze), ("alt", alt), ("next", next), ("prev", prev), ("clear", clear)]
     }
+
+    /// The banner's letters and the leader's own (play or pause, mute): all different.
+    public var every: [(key: String, letter: String)] { all + [("playpause", playpause), ("mute", mute)] }
 }
 
 public enum NavEvent: Equatable, Sendable {
@@ -91,6 +92,8 @@ public enum NavAction: Equatable, Sendable {
     case palette
     /// Leader, then the `playpause` letter: the main media item plays or pauses and the mode ends.
     case playPause
+    /// Leader, then the `mute` letter: the microphone mutes or unmutes and the mode ends.
+    case muteMic
     case exit
 }
 
@@ -104,7 +107,7 @@ public enum NavAction: Equatable, Sendable {
 /// Pure: the tap feeds it events and acts on what comes back.
 public struct KeyNav: Sendable {
     /// Letters that are never verbs (h j k l o x a z f d, and n p of the banner stack).
-    public static let defaultHintChars = "bcegimqrstuvwy"
+    public static let defaultHintChars = "bcegiqrtuvwy"
     /// Keys with a job in the mode whatever the verbs say.
     public static let fixedVerbs = "hjklf"
     /// The default verbs and the fixed ones; never a hint.
@@ -247,6 +250,7 @@ public struct KeyNav: Sendable {
             let a = banner(c, now: now)!
             return a.actions + (a.ends ? exit() : [])
         case .letter(let c) where c == verbs.playpause: return [.playPause] + exit()
+        case .letter(let c) where c == verbs.mute: return [.muteMic] + exit()
         case .letter(let c) where chars.contains(c):
             typed += c
             if let id = hints.first(where: { $0.value == typed })?.key {
