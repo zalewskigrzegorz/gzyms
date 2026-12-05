@@ -106,6 +106,8 @@ public struct SettingsView: View {
     let problems: [String]
     let broken: Bool
     let apps: [SeenApp]
+    /// How many each app's `hide` patterns dropped since Gzyms started, by rule key.
+    let hidden: [String: Int]
     let devices: [String]
     /// What the bar reads now: Settings → Audio draws each device's pill from it.
     let audio: AudioState?
@@ -136,7 +138,7 @@ public struct SettingsView: View {
     @Environment(\.theme) private var theme
     @Environment(\.settingsNav) private var nav
 
-    public init(tab: Binding<SettingsTab>, config: GzymsConfig, problems: [String], broken: Bool, apps: [SeenApp],
+    public init(tab: Binding<SettingsTab>, config: GzymsConfig, problems: [String], broken: Bool, apps: [SeenApp], hidden: [String: Int] = [:],
                 devices: [String], audio: AudioState? = nil, workspaceNames: [Int: String] = [:], workspacesFrom: WorkspaceSource = .hyprmac,
                 workspacesFound: Bool = false, grants: [GrantState] = [], calendars: [CalendarInfo] = [],
                 focusModes: [FocusMode] = [],
@@ -145,7 +147,7 @@ public struct SettingsView: View {
         self.logo = logo; self.live = live; self.plugins = plugins; self.agents = agents; self.openApp = openApp; self.openPlugin = openPlugin
         self.audio = audio; self.openDevice = openDevice
         _tab = tab; self.config = config; self.problems = problems; self.broken = broken
-        self.apps = apps; self.devices = devices; self.workspaceNames = workspaceNames; self.grants = grants
+        self.apps = apps; self.hidden = hidden; self.devices = devices; self.workspaceNames = workspaceNames; self.grants = grants
         self.workspacesFrom = workspacesFrom; self.workspacesFound = workspacesFound
         self.calendars = calendars; self.focusModes = focusModes; self.actions = actions
     }
@@ -244,7 +246,7 @@ public struct SettingsView: View {
         case .animations: AnimationsTab(config: config, write: actions.write, showEntry: actions.showEntry)
         case .themes: ThemesTab(config: config, write: actions.write)
         case .notifications: NotificationsTab(config: config, actions: actions, focusModes: focusModes)
-        case .apps: AppsTab(config: config, apps: apps, plugins: plugins, actions: actions, live: live, selected: openApp)
+        case .apps: AppsTab(config: config, apps: apps, hidden: hidden, plugins: plugins, actions: actions, live: live, selected: openApp)
         case .modules: ModulesTab(config: config, write: actions.write, plugins: plugins)
         case .plugins: PluginsTab(config: config, write: actions.write, plugins: plugins, actions: actions, selected: openPlugin)
         case .calendar: CalendarTab(config: config, calendars: calendars, write: actions.write)
@@ -1981,6 +1983,7 @@ private struct NotificationsTab: View {
 private struct AppsTab: View {
     let config: GzymsConfig
     let apps: [SeenApp]
+    let hidden: [String: Int]
     let plugins: [PluginStatus]
     let actions: SettingsActions
     let live: Bool
@@ -2043,7 +2046,8 @@ private struct AppsTab: View {
         }
         if let app = (listed + plugins.map { SeenApp(id: "plugin:\($0.folder)", name: $0.name, icon: nil) }).first(where: { $0.id == selected }) {
             Section(title: app.name) {
-                AppDrawer(app: app, rule: config.appRules[app.id] ?? AppRule(), dnd: config.dndBreaks, live: live, write: actions.write,
+                AppDrawer(app: app, rule: config.appRules[app.id] ?? AppRule(), hidden: hidden[app.id] ?? 0, dnd: config.dndBreaks, live: live,
+                          write: actions.write,
                           readable: listed.contains { $0.mac != nil },
                           macOS: app.id.hasPrefix("plugin:") ? nil : { actions.openAppNotifications(app.id) },
                           forget: { selected = nil; actions.forgetApp(app.id) })
@@ -2145,6 +2149,8 @@ extension AppPreset {
 private struct AppDrawer: View {
     let app: SeenApp
     let rule: AppRule
+    /// Dropped by `rule.hide` since Gzyms started.
+    let hidden: Int
     let dnd: Set<DNDBreak>
     let live: Bool
     let write: (String, TOMLValue?, ConfigTable) -> Void
@@ -2165,6 +2171,12 @@ private struct AppDrawer: View {
         set("banner", r.banner); set("sound", r.sound); set("count", r.count)
         write("level", r.level == .normal ? nil : .string(r.level.rawValue), table)
         write("skip", r.skip ? .bool(true) : nil, table)
+    }
+
+    /// shortcut: split on commas, so a regex with a comma ({1,3}) goes into config.toml by hand. A list editor if anyone needs it.
+    private func saveHide(_ draft: String) {
+        let list = draft.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if list != rule.hide { write("hide", list.isEmpty ? nil : .strings(list), table) }
     }
 
     var body: some View {
@@ -2192,6 +2204,10 @@ private struct AppDrawer: View {
                     }
                 }
                 Row(title: "Skip it") { Switch(on: rule.skip) { write("skip", $0 ? .bool(true) : nil, table) } }
+                Row(title: "Hide when the text matches",
+                    note: hidden > 0 ? "\(hidden) hidden since Gzyms started." : "Words or a regex like ^bot, comma separated.") {
+                    CommitField(text: rule.hide.joined(separator: ", "), commit: saveHide).frame(width: 220)
+                }
             }
         } label: {
             Text("More").onTapGesture { more.toggle() }.settingsSlot { more.toggle() }

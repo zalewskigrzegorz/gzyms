@@ -365,6 +365,10 @@ public func loadConfig(toml: String?) -> ConfigLoad {
         if let v = r.count { rule.count = v }
         if let v = r.phone { rule.phone = v }
         if let v = r.skip { rule.skip = v }
+        if let h = r.hide {
+            rule.hide = h.filter { AppRule.pattern($0) != nil }
+            problems += h.filter { AppRule.pattern($0) == nil }.map { "notifications.apps.\"\(app)\".hide: \"\($0)\" is not a valid pattern, ignored" }
+        }
         if let l = r.level {
             if let level = AppLevel(rawValue: l) { rule.level = level }
             else { problems.append("notifications.apps.\"\(app)\".level: \"\(l)\" must be normal, critical or armageddon, kept normal") }
@@ -663,9 +667,10 @@ private struct RawPhone: Decodable {
 private struct RawAppRule: Decodable {
     var banner: Bool?, sound: Bool?, count: Bool?, phone: Bool?, skip: Bool?
     var level: String?
+    var hide: [String]?
     /// Paths relative to the app's table; the loader puts `notifications.apps."<id>".` in front.
     var problems: [String] = []
-    enum CodingKeys: String, CodingKey { case banner, sound, count, level, phone, skip }
+    enum CodingKeys: String, CodingKey { case banner, sound, count, level, phone, skip, hide }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         banner = lenient(c, .banner, "banner", &problems)
@@ -674,7 +679,8 @@ private struct RawAppRule: Decodable {
         level = lenient(c, .level, "level", &problems)
         phone = lenient(c, .phone, "phone", &problems)
         skip = lenient(c, .skip, "skip", &problems)
-        problems += try unknownKeys(in: decoder, known: ["banner", "sound", "count", "level", "phone", "skip"], prefix: "")
+        hide = lenient(c, .hide, "hide", &problems)
+        problems += try unknownKeys(in: decoder, known: ["banner", "sound", "count", "level", "phone", "skip", "hide"], prefix: "")
     }
 }
 

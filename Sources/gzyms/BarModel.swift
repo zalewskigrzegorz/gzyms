@@ -47,6 +47,8 @@ final class BarModel {
     /// A Homebrew install's daily look at the appcast found this newer version (Settings → About).
     var newVersion: String?
     var seenApps: [SeenApp] = []
+    /// How many each app's `hide` patterns dropped since Gzyms started, by rule key (Settings → Apps, `gzyms debug`).
+    var hiddenByRule: [String: Int] = [:]
     /// Settings → Apps, step by step: the apps to set up in macOS, and which one is open now. nil = not running.
     var appSetup: (queue: [String], at: Int)?
     var grants: [GrantState] = []
