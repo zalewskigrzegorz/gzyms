@@ -27,6 +27,11 @@ final class ChordTap {
         get { core.read(\.bannerUp) }
         set { if newValue != bannerUp { core.navEvent(.banner(up: newValue)) } }
     }
+    /// How many codes the banner on screen has: only then does the copy letter mean anything.
+    var codes: Int {
+        get { core.read(\.codes) }
+        set { if newValue != codes { core.navEvent(.codes(newValue)) } }
+    }
     /// Whether banners wait under it: only then does a held modifier leader take next and previous (⌃N/⌃P are
     /// history in a terminal).
     var queued: Bool { get { core.read(\.queued) } set { core.write { $0.queued = newValue } } }
@@ -60,7 +65,9 @@ final class ChordTap {
     /// The hints the leader would show, for the pointer over the banner.
     var hoverHints: ChordHints {
         core.peek { s in
-            guard case .modifier(let m)? = s.leader else { return ChordHints(snoozeMinutes: s.nav.snoozePreview, verbs: s.verbs) }
+            guard case .modifier(let m)? = s.leader else {
+                return ChordHints(snoozeMinutes: s.nav.snoozePreview, copyIndex: s.nav.copyPreview, verbs: s.verbs)
+            }
             return ChordHints(snoozeMinutes: nil, verbs: s.verbs, hold: String(Leader.modifier(m).symbol.prefix(1)))
         }
     }
@@ -74,6 +81,7 @@ final class ChordTap {
         core.write {
             var nav = KeyNav(hintChars: hintChars, idleTimeout: idleTimeout, verbs: verbs, modifierLeader: TapCore.isModifier(leader))
             _ = nav.handle(.banner(up: $0.bannerUp), now: 0)
+            _ = nav.handle(.codes($0.codes), now: 0)
             $0.leader = leader; $0.nav = nav; $0.verbs = verbs; $0.leaderHeld = false
         }
     }
@@ -131,6 +139,7 @@ final class TapCore: Sendable {
     struct State: @unchecked Sendable {
         var micShortcut: Shortcut?
         var bannerUp = false
+        var codes = 0
         var queued = false
         var paused = false
         var armageddon = false
@@ -143,7 +152,7 @@ final class TapCore: Sendable {
         var navTargets: [HintTarget] = []
         /// Checks the idle timeout once a second, only while the mode is on. On the tap thread's run loop.
         var idleTimer: CFRunLoopTimer?
-        /// Fires once, `KeyNav.snoozeSettle` after a z, so a pending snooze settles.
+        /// Fires once, `KeyNav.snoozeSettle` after a z or a y, so a pending snooze or copy settles.
         var snoozeTimer: CFRunLoopTimer?
         var runLoop: CFRunLoop?
         /// macOS switched the tap off: how often since start, why last, when (system uptime).
@@ -182,9 +191,10 @@ final class TapCore: Sendable {
     var hints: ChordHints? {
         state.withLock { s in
             guard s.bannerUp else { return nil }
-            if s.nav.on && s.nav.popup == nil { return ChordHints(snoozeMinutes: s.nav.snoozePreview, verbs: s.verbs) }
+            if s.nav.on && s.nav.popup == nil { return ChordHints(snoozeMinutes: s.nav.snoozePreview, copyIndex: s.nav.copyPreview, verbs: s.verbs) }
             if case .modifier(let m)? = s.leader, s.leaderHeld {
-                return ChordHints(snoozeMinutes: s.nav.snoozePreview, verbs: s.verbs, hold: String(Leader.modifier(m).symbol.prefix(1)))
+                return ChordHints(snoozeMinutes: s.nav.snoozePreview, copyIndex: s.nav.copyPreview, verbs: s.verbs,
+                                  hold: String(Leader.modifier(m).symbol.prefix(1)))
             }
             return nil
         }
@@ -301,12 +311,13 @@ final class TapCore: Sendable {
     }
 
     /// Feeds the engine; reports to the bar when anything changed (or `redraw` asks); runs the idle check while the
-    /// mode is on and the snooze clock while a z waits.
+    /// mode is on and the settle clock while a z or a y waits.
     private static func nav(_ s: inout State, _ e: NavEvent, out: inout [TapOutput], core: TapCore, redraw: Bool = false) -> Bool {
-        if case .banner(let up) = e { s.bannerUp = up }
-        let before = (s.nav.on, s.nav.typed, s.nav.popup, s.nav.snoozePreview)
+        if case .banner(let up) = e { s.bannerUp = up; if !up { s.codes = 0 } }
+        if case .codes(let c) = e { s.codes = c }
+        let before = (s.nav.on, s.nav.typed, s.nav.popup, s.nav.snoozePreview, s.nav.copyPreview)
         let r = s.nav.handle(e, now: ProcessInfo.processInfo.systemUptime)
-        if redraw || !r.actions.isEmpty || before != (s.nav.on, s.nav.typed, s.nav.popup, s.nav.snoozePreview) {
+        if redraw || !r.actions.isEmpty || before != (s.nav.on, s.nav.typed, s.nav.popup, s.nav.snoozePreview, s.nav.copyPreview) {
             // In a popup the hints do nothing, so they go; the gold edge stays and Esc brings them back (Greg).
             out.append(.nav(s.nav.on ? NavSnapshot(hints: s.nav.popup == nil ? s.nav.hints : [:], typed: s.nav.typed) : nil, r.actions))
         }
@@ -319,7 +330,7 @@ final class TapCore: Sendable {
             s.idleTimer = nil
         }
         if let t = s.snoozeTimer { CFRunLoopTimerInvalidate(t); s.snoozeTimer = nil }
-        if s.nav.snoozePreview != nil, let rl = s.runLoop {
+        if s.nav.snoozePreview != nil || s.nav.copyPreview != nil, let rl = s.runLoop {
             let t = CFRunLoopTimerCreateWithHandler(nil, CFAbsoluteTimeGetCurrent() + KeyNav.snoozeSettle, 0, 0, 0) { _ in core.navEvent(.tick) }
             CFRunLoopAddTimer(rl, t, .commonModes)
             s.snoozeTimer = t

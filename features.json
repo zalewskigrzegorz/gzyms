@@ -1,5 +1,5 @@
 {
-  "count": 109,
+  "count": 110,
   "updated": "2026-12-05",
   "features": [
     "gzyms notify command",
@@ -53,6 +53,7 @@
     "Banner keys (open, dismiss, second action, snooze, next, previous)",
     "Play or pause what is playing from the keyboard: leader, then S",
     "Mute or unmute the microphone from the keyboard: leader, then M",
+    "Copy a code from a banner with Y: 2FA codes, quoted text, numbers, PR numbers, ids",
     "Trackpad gestures on a banner (two-finger click, swipe to dismiss)",
     "Banner hints on hover, clickable",
     "Named second action on a banner",

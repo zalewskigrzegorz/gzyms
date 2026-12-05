@@ -1148,6 +1148,7 @@ private struct ShortcutsTab: View {
                 LetterRow(title: "Clear a list (press twice)", key: "clear", letter: config.verbs.clear, config: config, write: write)
                 LetterRow(title: "Play or pause", key: "playpause", letter: config.verbs.playpause, config: config, write: write)
                 LetterRow(title: "Mute or unmute the microphone", key: "mute", letter: config.verbs.mute, config: config, write: write)
+                LetterRow(title: "Copy a code from the banner", key: "copy", letter: config.verbs.copy, config: config, write: write)
             }
             Section(title: "Global") {
                 ShortcutRow(title: "Mute or unmute the microphone", shortcut: config.micShortcut, recording: recording) {

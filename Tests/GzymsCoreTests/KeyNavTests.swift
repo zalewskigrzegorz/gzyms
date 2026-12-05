@@ -123,7 +123,7 @@ private func on(_ targets: [HintTarget] = three) -> KeyNav {
 @Test func labelsNeverUseVerbs() {
     for count in [1, 15, 16, 60, 300] {
         for l in KeyNav.labels(count: count, chars: KeyNav.defaultHintChars) {
-            #expect(l.allSatisfy { !"hjklxazfonpd".contains($0) })
+            #expect(l.allSatisfy { !"hjklxazfonpdy".contains($0) })
         }
     }
     #expect(!KeyNav.hintChars("bcde", verbs: Verbs()).contains("d"))
@@ -481,4 +481,48 @@ func leaderLettersOutsideTheModeAreNotTaken(letter: String) {
     var n = KeyNav(idleTimeout: 30)
     play(&n, [.popup("bell", three), .key(.letter("j"))])
     #expect(n.on && !n.expired(now: 20) && n.expired(now: 31))
+}
+
+// MARK: - Copy a code (y)
+
+/// y, yy, yyy over a banner with `codes` codes, settled by the pause: which code, and whether the mode was on.
+@Test(arguments: [(1, 1, 0), (3, 1, 0), (3, 2, 1), (3, 3, 2), (3, 4, 0), (2, 3, 0)])
+func copySettlesOnTheCodeTheYsPointAt(codes: Int, ys: Int, index: Int) {
+    var n = onWithBanner()
+    play(&n, [.codes(codes)] + Array(repeating: .key(.letter("y")), count: ys), from: 5)
+    #expect(n.copyPreview == index)
+    #expect(n.handle(.tick, now: 20).actions == [.banner(.copy(index)), .exit])
+    #expect(!n.on && n.copyPreview == nil)
+}
+
+@Test func copyWithoutCodeDoesNothing() {
+    var n = onWithBanner()
+    let r = n.handle(.key(.letter("y")), now: 5)
+    #expect(r.swallow && r.actions.isEmpty && n.copyPreview == nil && n.on)
+    #expect(n.handle(.tick, now: 20).actions.isEmpty)
+    var m = KeyNav(modifierLeader: true)
+    play(&m, [.banner(up: true), .leaderDown(three)])
+    #expect(!m.handle(.key(.letter("y")), now: 5).swallow, "⌃Y goes to the app when there is nothing to copy")
+}
+
+@Test func copyByHeldModifierHoverAndCancel() {
+    var m = KeyNav(modifierLeader: true)
+    play(&m, [.banner(up: true), .codes(2), .leaderDown(three), .key(.letter("y")), .key(.letter("y"))])
+    #expect(m.handle(.leaderUp, now: 9).actions == [.banner(.copy(1))])
+
+    var h = KeyNav()
+    play(&h, [.banner(up: true), .codes(1), .hover(true)])
+    #expect(h.handle(.key(.letter("y")), now: 5).swallow)
+    #expect(h.handle(.tick, now: 5.8).actions == [.banner(.copy(0))])
+
+    for cancel in [NavEvent.key(.esc), .banner(up: false), .codes(1), .key(.letter("z"))] {
+        var n = onWithBanner()
+        play(&n, [.codes(2), .key(.letter("y")), cancel], from: 5)
+        #expect(n.copyPreview == nil, "\(cancel)")
+    }
+}
+
+@Test func copyLetterIsNeverAHint() {
+    #expect(!KeyNav.hintChars("bcy", verbs: Verbs()).contains("y"))
+    #expect(KeyNav.hintChars("bcy", verbs: Verbs(copy: "c")) == "by")
 }

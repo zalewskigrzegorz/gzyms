@@ -640,6 +640,21 @@ private func rgba(_ rep: NSBitmapImageRep) -> [UInt8] {
     #expect(ChordHints(snoozeMinutes: nil, note: "No second action").rows(alt: "x") == [[HintItem("No second action")]])
 }
 
+/// The copy row: only with a code, one or several, held or not, and while a y waits.
+@Test(arguments: [
+    (nil as String?, nil as Int?, [String](), [[String]]()),
+    (nil, nil, ["482913"], [["y copy 482913"]]),
+    (nil, nil, ["482913", "#31204"], [["y copy 482913", "yy next code"]]),
+    ("⌃", nil, ["482913"], [["⌃Y copy 482913"]]),
+    (nil, nil, ["abcdefghijklmnopqrstuvwxyz"], [["y copy abcdefghijklmno…"]]),
+    (nil, 1, ["482913", "#31204", "3f404ca"], [["copy 2/3: #31204 · y for next"]]),
+    (nil, 0, ["482913"], [["copy 1/1: 482913"]]),
+] as [(String?, Int?, [String], [[String]])])
+func hintRowsOfferTheCode(hold: String?, pending: Int?, codes: [String], extra: [[String]]) {
+    let rows = ChordHints(snoozeMinutes: nil, copyIndex: pending, hold: hold).rows(alt: nil, codes: codes).map { $0.map(\.text) }
+    if pending != nil { #expect(rows == extra) } else { #expect(Array(rows.dropFirst()) == extra) }
+}
+
 @Test func countSourceSaysWhoseNumberItIs() {
     #expect(CountSource(app: true, gzyms: false) == .app)
     #expect(CountSource(app: false, gzyms: true) == .gzyms)
