@@ -74,11 +74,14 @@ gzyms set appearance.animations false
 gzyms set appearance.banner_entry pop
 gzyms set widgets.cpu false
 gzyms set notifications.apps."com.mitchellh.ghostty".banner false
+gzyms set notifications.apps."com.tinyspeck.slackmacgap".hide '[^bot, deploy finished]'
 gzyms set calendar.points [5, 0]
 gzyms unset widgets.cpu
 ```
 
 The key is the dotted name as in `~/.config/gzyms/config.toml` (or `$XDG_CONFIG_HOME/gzyms/config.toml`). A value is `true`/`false`, a number, `[a, b]` or text. A wrong key or value writes nothing and exits 1 with the problem. `gzyms unset <key>` puts the default back. The running bar applies a change at once. Run `gzyms set` alone for its usage.
+
+Notification filters hide a notification by its text: `notifications.apps."<bundle id>".hide` (a plugin's own: `notifications.apps."plugin:<folder>".hide`) is a list of patterns, each a regex that ignores case, tried on the title, the subtitle and the body. `bot` hides any text with "bot" in it, `^bot` only one that starts with it. A match shows nowhere: no banner (the macOS one is hidden too while `banner_ax` is on), no list, no count, no sound, no phone. A pattern that is not a valid regex shows as a config problem, the others still work. Nothing is hidden by itself, only what a pattern you wrote matches. The same list is in Settings → Apps → an app → More → "Hide when the text matches" (comma separated, so a regex with a comma goes into config.toml). How many each app had hidden since Gzyms started is under that row and in `gzyms debug notifications` (`hidden.<bundle id>`), and `gzyms.log` has a `filters:` line for each, never the text.
 
 Phone push secrets are not in config.toml: `notifications.phone.url` (the ntfy topic or webhook address), `notifications.phone.pushover_user` and `notifications.phone.pushover_token` live in the macOS login Keychain. Set them in Settings → Notifications (Change, then Enter) or with `gzyms set` and no value, so the secret stays out of shell history and `ps`: `pbpaste | gzyms set notifications.phone.pushover_token` reads one line from the pipe, and `gzyms set notifications.phone.url` on a terminal asks with a hidden prompt. `-` as the value does the same, and an inline value still works. `gzyms unset` on one of them deletes it from the Keychain. Neither prints the value. The rest of `[notifications.phone]` (`format`, `after`, `levels`) stays in config.toml. One of the three keys left in config.toml is ignored and shows as a config problem.
 

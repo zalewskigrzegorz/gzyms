@@ -681,6 +681,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let app = n.app, !n.compact { remember(app) }
         // Off in Settings → Apps: no armageddon sound either (the store drops it too).
         guard !notes.appRules.rule(for: n).skip else { return }
+        if notes.appRules.rule(for: n).hides(n) { hid(n); return }
         noteDuplicates(n)
         notes.post(n, now: ProcessInfo.processInfo.systemUptime)
         logNote(n, "posted")
@@ -691,6 +692,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             armageddon.show(loud, theme: model.config.theme, calm: !model.animate)
         }
         notesChanged()
+    }
+
+    /// A `hide` pattern matched: gone like a skipped one, but counted by app for Settings and `gzyms debug`, never with its
+    /// text. Its instant icon goes now, its database row stays away and a parked alert is closed.
+    private func hid(_ n: GzymsNotification) {
+        let key = ruleKey(n) ?? "unknown"
+        model.hiddenByRule[key, default: 0] += 1
+        log("filters: hid one from \(key)")
+        if let app = n.app, let b = notes.banner, b.id == GzymsNotification.pending(app: app, at: Date()).id {
+            notes.remove(b.id, now: ProcessInfo.processInfo.systemUptime)
+            notesChanged()
+        }
+        forget(n.id)
     }
 
     /// Other apps' notifications only (not plugins, the instant icon or a snooze coming back). The anomaly log gets the bundle
@@ -2225,6 +2239,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         r.add("config.signal", c.signal)
         r.add("config.nc_auto_restart", c.ncAutoRestart)
         r.add("config.quiet_sharing", c.quietSharing)
+        for (app, n) in model.hiddenByRule.sorted(by: { $0.key < $1.key }) { r.add("hidden.\(app)", String(n)) }
         r.add("grant.accessibility", AXIsProcessTrusted())
         r.add("grant.full_disk_access", NotificationCenterSource.hasAccess())
         r.add("observer.running", b.running)
@@ -2348,7 +2363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func forget(app id: String) {
         model.seenApps.removeAll { $0.id == id }
         saveSeenApps()
-        for key in ["banner", "sound", "count", "level", "phone", "skip"] { writeSetting(key, nil, .table(["notifications", "apps", id])) }
+        for key in ["banner", "sound", "count", "level", "phone", "skip", "hide"] { writeSetting(key, nil, .table(["notifications", "apps", id])) }
         log("settings: \(id) removed from the list")
     }
 

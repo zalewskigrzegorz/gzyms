@@ -25,9 +25,27 @@ public struct AppRule: Equatable, Sendable {
     public var phone = false
     /// Gzyms drops every notification of this app: no banner, no list, no phone (preset Off).
     public var skip = false
-    public init(banner: Bool = true, sound: Bool = true, count: Bool = true, level: AppLevel = .normal, phone: Bool = false, skip: Bool = false) {
+    /// `hide = ["^bot"]`: patterns (regex, any case) on the title, subtitle or body. A match drops that one like `skip`.
+    /// Later actions (`critical = [...]`) take the same shape: the action is the key, the value its patterns.
+    public var hide: [String] = []
+    public init(banner: Bool = true, sound: Bool = true, count: Bool = true, level: AppLevel = .normal, phone: Bool = false, skip: Bool = false,
+                hide: [String] = []) {
         self.banner = banner; self.sound = sound; self.count = count; self.level = level; self.phone = phone; self.skip = skip
+        self.hide = hide
     }
+
+    /// One of `hide` matches its text. The instant icon has no text yet, so it never matches.
+    public func hides(_ n: GzymsNotification) -> Bool {
+        guard !n.compact, !hide.isEmpty else { return false }
+        let text = [n.title, n.subtitle, n.body].compactMap { $0 }
+        return hide.contains { p in
+            guard let r = Self.pattern(p) else { return false }
+            return text.contains { $0.contains(r) }
+        }
+    }
+
+    /// nil = not a valid regex (the config loader reports it).
+    public static func pattern(_ p: String) -> Regex<AnyRegexOutput>? { (try? Regex(p))?.ignoresCase() }
 
     /// A rule only raises: an app set to critical still sends its own armageddon.
     public func raise(_ l: NotifyLevel) -> NotifyLevel {
@@ -60,12 +78,13 @@ public enum AppPreset: String, CaseIterable, Sendable {
         if rule.skip { self = .off; return }
         var r = rule
         r.phone = false
+        r.hide = []
         guard let p = Self.allCases.first(where: { $0.rule == r }) else { return nil }
         self = p
     }
 
-    /// `rule` with this preset's switches and the phone left as it was.
-    public func applied(to rule: AppRule) -> AppRule { var r = self.rule; r.phone = rule.phone; return r }
+    /// `rule` with this preset's switches, and the phone and `hide` left as they were.
+    public func applied(to rule: AppRule) -> AppRule { var r = self.rule; r.phone = rule.phone; r.hide = rule.hide; return r }
 }
 
 /// The key of a notification's rule: its app's bundle id, or `plugin:<folder>` for a plugin's own.
@@ -321,7 +340,7 @@ public struct NotificationStore: Sendable {
     public mutating func post(_ n: GzymsNotification, now: Double) {
         var n = n
         let rule = appRules.rule(for: n)
-        if rule.skip { return }
+        if rule.skip || rule.hides(n) { return }
         n.level = rule.raise(n.level)
         if let i = missed.firstIndex(where: { $0.id == n.id }) { missed[i] = n; return }
         // Banner off: straight into the count, unless it is loud enough that it must be seen.

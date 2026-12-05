@@ -1,5 +1,5 @@
 {
-  "count": 107,
+  "count": 108,
   "updated": "2026-12-05",
   "features": [
     "gzyms notify command",
@@ -108,6 +108,7 @@
     "Quiet while sharing the screen",
     "Camera and mic pill with the apps using them",
     "Do Not Disturb synced with macOS Focus",
-    "Animated border on the agents pill while an agent works (running light, breathing, glow, still)"
+    "Animated border on the agents pill while an agent works (running light, breathing, glow, still)",
+    "Notification filters (hide a banner by its text)"
   ]
 }
