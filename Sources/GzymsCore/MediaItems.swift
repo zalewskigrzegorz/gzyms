@@ -95,6 +95,15 @@ public struct MediaItem: Equatable, Sendable, Identifiable {
 
     /// Apps with `playpause`, `next track` and `previous track` in their AppleScript.
     public static let scriptable: Set<String> = ["com.apple.Music", "com.spotify.client"]
+
+    /// What the popup's button for `c` sends; nil for an app macOS does not let Gzyms steer.
+    public func action(_ c: MediaCommand) -> MusicAction? {
+        switch source {
+        case .nowPlaying: .key(c)
+        case .app: Self.scriptable.contains(app) ? .script(app: app, c) : nil
+        case .tab(let id, let i): .tab(id, media: i, c == .playPause ? .toggle : c == .next ? .next : .previous)
+        }
+    }
 }
 
 /// Everything the pill shows, in a fixed order so nothing jumps: Now Playing, the tabs, the other apps. Now Playing
@@ -116,6 +125,9 @@ public func mediaItems(_ np: NowPlaying?, tabs: [BrowserTab], now: Double) -> [M
 
 /// The pill's main item: the first that plays, else the first.
 public func mainMedia(_ items: [MediaItem]) -> MediaItem? { items.first(where: \.playing) ?? items.first }
+
+/// Leader + play/pause: the popup's own button for its main item. nil (nothing sent) when nothing shows or it cannot be steered.
+public func playPauseAction(_ items: [MediaItem]) -> MusicAction? { mainMedia(items)?.action(.playPause) }
 
 /// One HTTP/1.1 request on the loopback server.
 public struct LoopbackRequest: Equatable, Sendable {

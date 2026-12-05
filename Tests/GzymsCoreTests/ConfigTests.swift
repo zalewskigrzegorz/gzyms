@@ -156,6 +156,17 @@ import Testing
     #expect(loadConfig(toml: "[keys.verbs]\nloud = \"q\"").problems == ["keys.verbs.loud: unknown key, ignored"])
 }
 
+@Test func playPauseLetterMayShareOneWithABannerVerb() {
+    #expect(Verbs().playpause == "p" && Verbs().prev == "p")
+    let load = loadConfig(toml: "[keys.verbs]\nplaypause = \"m\"\n")
+    #expect(load.problems == [] && load.config.verbs == Verbs(playpause: "m"))
+    for bad in ["playpause = \"j\"", "playpause = \"pp\"", "playpause = \"1\""] {
+        let load = loadConfig(toml: "[keys.verbs]\n" + bad)
+        #expect(load.config.verbs == Verbs(), "\(bad)")
+        #expect(load.problems.count == 1 && load.problems[0].hasPrefix("keys.verbs"), "\(bad): \(load.problems)")
+    }
+}
+
 @Test func hintCharsLeaveRemappedVerbsOut() {
     let load = loadConfig(toml: "[keys]\nhint_chars = \"bcde\"\n\n[keys.verbs]\nopen = \"e\"\n")
     #expect(load.config.hintChars == "bc")  // e is open, d is clear

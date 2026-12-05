@@ -78,3 +78,15 @@ private func tab(_ id: String, _ playing: Bool, url: String = "https://www.youtu
     #expect(!mediaKeysOff(prefsJS: "// user_pref(\"media.hardwaremediakeys.enabled\", false);\n"))
     #expect(!mediaKeysOff(prefsJS: ""))
 }
+
+@Test func playPauseSteersTheMainItemTheWayThePopupDoes() {
+    let now = MediaItem(source: .nowPlaying, app: "com.apple.Music", from: "Music", title: "Song", playing: false)
+    let tab = MediaItem(source: .tab("a", media: 2), from: "youtube.com", title: "Film", playing: true)
+    let other = MediaItem(source: .app, app: "com.apple.Music", from: "Music", title: "Song", playing: true)
+    let unsteerable = MediaItem(source: .app, app: "org.videolan.vlc", from: "VLC", title: "Clip", playing: true)
+    #expect(playPauseAction([now]) == .key(.playPause))
+    #expect(playPauseAction([now, tab]) == .tab("a", media: 2, .toggle), "the playing one is main")
+    #expect(playPauseAction([now, other]) == .script(app: "com.apple.Music", .playPause))
+    #expect(playPauseAction([unsteerable]) == nil, "macOS lets Gzyms steer only some apps: nothing is sent")
+    #expect(playPauseAction([]) == nil, "nothing plays: silent")
+}

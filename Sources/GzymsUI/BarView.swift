@@ -1312,13 +1312,7 @@ public struct MusicDetailsView: View {
     }
 
     /// nil for an app macOS does not let Gzyms steer.
-    private func command(_ it: MediaItem, _ c: MediaCommand) -> MusicAction? {
-        switch it.source {
-        case .nowPlaying: .key(c)
-        case .app: MediaItem.scriptable.contains(it.app) ? .script(app: it.app, c) : nil
-        case .tab(let id, let i): .tab(id, media: i, c == .playPause ? .toggle : c == .next ? .next : .previous)
-        }
-    }
+    private func command(_ it: MediaItem, _ c: MediaCommand) -> MusicAction? { it.action(c) }
 
     private func goTo(_ it: MediaItem) -> MusicAction {
         if case .tab(let id, let i) = it.source { return .tab(id, media: i, .focus) }
