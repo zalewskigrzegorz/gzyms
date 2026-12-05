@@ -225,6 +225,30 @@ private func onWithBanner(_ verbs: Verbs = Verbs()) -> KeyNav {
     }
 }
 
+@Test func playPauseLetterEndsTheModeAndLeavesHints() {
+    var n = on()
+    let r = n.handle(.key(.letter("p")), now: 5)
+    #expect(r.swallow && r.actions == [.playPause, .exit])
+    #expect(!n.on)
+    var m = KeyNav(verbs: Verbs(playpause: "m"))
+    play(&m, [.leaderDown(three), .leaderUp])
+    #expect(m.handle(.key(.letter("m")), now: 5).actions == [.playPause, .exit])
+    #expect(!KeyNav.hintChars(KeyNav.defaultHintChars, verbs: Verbs(playpause: "m")).contains("m"))
+}
+
+@Test func aBannerVerbWinsOverPlayPauseWhileOneIsUp() {
+    var n = onWithBanner()
+    #expect(n.handle(.key(.letter("p")), now: 5).actions == [.banner(.previous)])
+    #expect(n.on)
+    var m = onWithBanner(Verbs(playpause: "m"))
+    #expect(m.handle(.key(.letter("m")), now: 5).actions == [.playPause, .exit], "a letter no banner verb uses")
+}
+
+@Test func playPauseOutsideTheModeIsNotTaken() {
+    var n = KeyNav()
+    #expect(!n.handle(.key(.letter("p")), now: 1).swallow)
+}
+
 @Test func hoverTakesTheShownLettersWithoutTheLeader() {
     for (letter, action) in [("o", ChordAction.open), ("x", .dismiss), ("a", .alt), ("n", .next)] {
         var n = KeyNav()

@@ -33,9 +33,19 @@ public enum ChordAction: Equatable, Sendable { case open, dismiss, alt, snooze(m
 /// waiting banners too.
 public struct Verbs: Equatable, Sendable {
     public var open = "o", dismiss = "x", alt = "a", snooze = "z", next = "n", prev = "p", clear = "d"
+    /// Leader, then this: play or pause what the music pill shows. Not in `all`: it may share a letter with a banner verb
+    /// (p is also `prev`), and while a banner is up the banner's verb wins.
+    public var playpause = "p"
     public init(open: String = "o", dismiss: String = "x", alt: String = "a", snooze: String = "z", next: String = "n", prev: String = "p",
-                clear: String = "d") {
+                clear: String = "d", playpause: String = "p") {
         self.open = open; self.dismiss = dismiss; self.alt = alt; self.snooze = snooze; self.next = next; self.prev = prev; self.clear = clear
+        self.playpause = playpause
+    }
+
+    /// Every letter with a job, each once: never a hint.
+    public var letters: String {
+        var seen = Set<Character>()
+        return String((all.map(\.letter).joined() + playpause).filter { seen.insert($0).inserted })
     }
 
     /// Every letter by its config key.
@@ -79,6 +89,8 @@ public enum NavAction: Equatable, Sendable {
     case preview(String)
     /// Leader, then space: the command palette opens and the mode ends.
     case palette
+    /// Leader, then the `playpause` letter: the main media item plays or pauses and the mode ends.
+    case playPause
     case exit
 }
 
@@ -96,7 +108,7 @@ public struct KeyNav: Sendable {
     /// Keys with a job in the mode whatever the verbs say.
     public static let fixedVerbs = "hjklf"
     /// The default verbs and the fixed ones; never a hint.
-    public static let verbs = fixedVerbs + Verbs().all.map(\.letter).joined()
+    public static let verbs = fixedVerbs + Verbs().letters
     /// z, zz, zzz, zzzz; more z stays at the max.
     public static let snoozeMinutes = [3, 5, 10, 30]
     /// How long after the last z the snooze settles, when no held leader settles it.
@@ -144,7 +156,7 @@ public struct KeyNav: Sendable {
 
     /// The hint letters left once the verbs are taken out.
     public static func hintChars(_ chars: String, verbs: Verbs) -> String {
-        let taken = fixedVerbs + verbs.all.map(\.letter).joined()
+        let taken = fixedVerbs + verbs.letters
         return String(chars.filter { !taken.contains($0) })
     }
 
@@ -234,6 +246,7 @@ public struct KeyNav: Sendable {
         case .letter(let c) where bannerUp && isBannerVerb(c):
             let a = banner(c, now: now)!
             return a.actions + (a.ends ? exit() : [])
+        case .letter(let c) where c == verbs.playpause: return [.playPause] + exit()
         case .letter(let c) where chars.contains(c):
             typed += c
             if let id = hints.first(where: { $0.value == typed })?.key {

@@ -146,4 +146,12 @@ The notes Gzyms shows once after an update to this version. Only the "- " lines 
 - The "while you were away" note counts only what came while you were away, and stays quiet when nothing new came. A quick screen share no longer brings back an old count.
 
 """##,
+    "0.4.0": ##"""
+# 0.4.0
+
+The notes Gzyms shows once after an update to this version. Only the "- " lines are shown.
+
+- Leader, then P: play or pause what is playing. No popup, no mouse. The letter is in Settings → Shortcuts.
+
+"""##,
 ]

@@ -305,7 +305,7 @@ public func loadConfig(toml: String?) -> ConfigLoad {
             var seen = Set<Character>()
             let letters = h.lowercased().filter { $0.isLetter && $0.isASCII && seen.insert($0).inserted }
             let kept = KeyNav.hintChars(letters, verbs: config.verbs)
-            let verbs = KeyNav.fixedVerbs + config.verbs.all.map(\.letter).joined()
+            let verbs = KeyNav.fixedVerbs + config.verbs.letters
             if kept.count < 2 {
                 problems.append("keys.hint_chars: \"\(h)\" leaves fewer than 2 letters that are not verbs (\(verbs)), kept \(KeyNav.defaultHintChars)")
             } else {
@@ -440,12 +440,12 @@ public func loadConfig(toml: String?) -> ConfigLoad {
     return ConfigLoad(config: config, problems: problems)
 }
 
-/// Seven different letters a to z; h j k l f move and show hints whatever the verbs say.
+/// Seven different letters a to z (the play/pause letter may share one with them: a banner's verb wins while it is up); h j k l f move and show hints whatever the verbs say.
 private func parseVerbs(_ l: RawLetters, path: String, _ problems: inout [String]) -> Verbs? {
     let v = Verbs(open: l.open ?? "o", dismiss: l.dismiss ?? "x", alt: l.alt ?? "a", snooze: l.snooze ?? "z",
-                  next: l.next ?? "n", prev: l.prev ?? "p", clear: l.clear ?? "d")
+                  next: l.next ?? "n", prev: l.prev ?? "p", clear: l.clear ?? "d", playpause: l.playpause ?? "p")
     let used = v.all.map(\.letter)
-    if !used.allSatisfy({ $0.count == 1 && ("a"..."z").contains($0) && !KeyNav.fixedVerbs.contains($0) }) {
+    if !(used + [v.playpause]).allSatisfy({ $0.count == 1 && ("a"..."z").contains($0) && !KeyNav.fixedVerbs.contains($0) }) {
         problems.append("\(path): each must be one letter a to z, not h j k l f, kept o x z a n p d")
         return nil
     }
@@ -679,9 +679,9 @@ private struct RawAppRule: Decodable {
 }
 
 private struct RawLetters: Decodable {
-    var open: String?, dismiss: String?, snooze: String?, alt: String?, next: String?, prev: String?, clear: String?
+    var open: String?, dismiss: String?, snooze: String?, alt: String?, next: String?, prev: String?, clear: String?, playpause: String?
     var unknown: [String] = []
-    enum CodingKeys: String, CodingKey { case open, dismiss, snooze, alt, next, prev, clear }
+    enum CodingKeys: String, CodingKey { case open, dismiss, snooze, alt, next, prev, clear, playpause }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // `[keys.verbs]` or the old `[notifications.letters]`: the same keys.
@@ -693,7 +693,8 @@ private struct RawLetters: Decodable {
         next = lenient(c, .next, p + "next", &unknown)
         prev = lenient(c, .prev, p + "prev", &unknown)
         clear = lenient(c, .clear, p + "clear", &unknown)
-        unknown += try unknownKeys(in: decoder, known: ["open", "dismiss", "snooze", "alt", "next", "prev", "clear"], prefix: p)
+        playpause = lenient(c, .playpause, p + "playpause", &unknown)
+        unknown += try unknownKeys(in: decoder, known: ["open", "dismiss", "snooze", "alt", "next", "prev", "clear", "playpause"], prefix: p)
     }
 }
 

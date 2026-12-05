@@ -1,6 +1,6 @@
 {
-  "count": 106,
-  "updated": "2026-11-24",
+  "count": 107,
+  "updated": "2026-12-05",
   "features": [
     "gzyms notify command",
     "gzyms notifications command (list, dismiss, clear, JSON)",
@@ -51,6 +51,7 @@
     "Device check before joining a meeting",
     "Leader key mode with hints over the bar",
     "Banner keys (open, dismiss, second action, snooze, next, previous)",
+    "Play or pause what is playing from the keyboard: leader, then P",
     "Trackpad gestures on a banner (two-finger click, swipe to dismiss)",
     "Banner hints on hover, clickable",
     "Named second action on a banner",

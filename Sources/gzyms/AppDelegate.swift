@@ -862,10 +862,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         for case .banner(let a) in actions { chordAction(a) }
         if notes.banner != nil { notesChanged() }  // its hint row follows the mode
         if actions.contains(.palette) { showPalette() }
+        if actions.contains(.playPause) { playPauseMain() }
         guard let p = navPanel else { return }
         for a in actions {
             switch a {
-            case .banner, .preview, .palette: break
+            case .banner, .preview, .palette, .playPause: break
             case .open(let id): p.popups.open = id
             case .move(let by): p.popups.move(by)
             case .choose: p.popups.choose()
@@ -885,6 +886,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                      typed: s.typed)
         }
         if shown == nil { pushTargets() }
+    }
+
+    /// Leader, then the play/pause letter. Silent when nothing plays or the item cannot be steered.
+    private func playPauseMain() {
+        let items = mediaItems(model.nowPlaying, tabs: model.tabs, now: Date().timeIntervalSince1970)
+        guard let a = playPauseAction(items) else { log("keys: play/pause, nothing to steer"); return }
+        log("keys: play/pause")
+        model.onMusic(a)
     }
 
     private func chordAction(_ a: ChordAction) {
