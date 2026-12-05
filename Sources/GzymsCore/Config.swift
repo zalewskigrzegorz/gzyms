@@ -444,17 +444,24 @@ public func loadConfig(toml: String?) -> ConfigLoad {
     return ConfigLoad(config: config, problems: problems)
 }
 
-/// Nine different letters a to z (the banner's seven, play or pause, mute); h j k l f move and show hints whatever the verbs say.
+/// Ten different letters a to z (the banner's eight, play or pause, mute); h j k l f move and show hints whatever the
+/// verbs say. `copy` came later: left unset while another verb has its y, it takes the first free letter instead of
+/// failing the whole table.
 private func parseVerbs(_ l: RawLetters, path: String, _ problems: inout [String]) -> Verbs? {
-    let v = Verbs(open: l.open ?? "o", dismiss: l.dismiss ?? "x", alt: l.alt ?? "a", snooze: l.snooze ?? "z",
-                  next: l.next ?? "n", prev: l.prev ?? "p", clear: l.clear ?? "d", playpause: l.playpause ?? "s", mute: l.mute ?? "m")
+    var v = Verbs(open: l.open ?? "o", dismiss: l.dismiss ?? "x", alt: l.alt ?? "a", snooze: l.snooze ?? "z",
+                  next: l.next ?? "n", prev: l.prev ?? "p", clear: l.clear ?? "d", playpause: l.playpause ?? "s", mute: l.mute ?? "m",
+                  copy: l.copy ?? "y")
+    if l.copy == nil {
+        let others = v.every.filter { $0.key != "copy" }.map(\.letter)
+        if others.contains(v.copy), let free = "yuicvbqrtweg".first(where: { !others.contains(String($0)) }) { v.copy = String(free) }
+    }
     let used = v.every.map(\.letter)
     if !used.allSatisfy({ $0.count == 1 && ("a"..."z").contains($0) && !KeyNav.fixedVerbs.contains($0) }) {
-        problems.append("\(path): each must be one letter a to z, not h j k l f, kept o x z a n p d s m")
+        problems.append("\(path): each must be one letter a to z, not h j k l f, kept o x z a n p d s m y")
         return nil
     }
     if Set(used).count < used.count {
-        problems.append("\(path): two actions share a letter (\(used.joined(separator: " "))), kept o x z a n p d s m")
+        problems.append("\(path): two actions share a letter (\(used.joined(separator: " "))), kept o x z a n p d s m y")
         return nil
     }
     return v
@@ -686,8 +693,9 @@ private struct RawAppRule: Decodable {
 
 private struct RawLetters: Decodable {
     var open: String?, dismiss: String?, snooze: String?, alt: String?, next: String?, prev: String?, clear: String?, playpause: String?, mute: String?
+    var copy: String?
     var unknown: [String] = []
-    enum CodingKeys: String, CodingKey { case open, dismiss, snooze, alt, next, prev, clear, playpause, mute }
+    enum CodingKeys: String, CodingKey { case open, dismiss, snooze, alt, next, prev, clear, playpause, mute, copy }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         // `[keys.verbs]` or the old `[notifications.letters]`: the same keys.
@@ -701,7 +709,8 @@ private struct RawLetters: Decodable {
         clear = lenient(c, .clear, p + "clear", &unknown)
         playpause = lenient(c, .playpause, p + "playpause", &unknown)
         mute = lenient(c, .mute, p + "mute", &unknown)
-        unknown += try unknownKeys(in: decoder, known: ["open", "dismiss", "snooze", "alt", "next", "prev", "clear", "playpause", "mute"], prefix: p)
+        copy = lenient(c, .copy, p + "copy", &unknown)
+        unknown += try unknownKeys(in: decoder, known: ["open", "dismiss", "snooze", "alt", "next", "prev", "clear", "playpause", "mute", "copy"], prefix: p)
     }
 }
 

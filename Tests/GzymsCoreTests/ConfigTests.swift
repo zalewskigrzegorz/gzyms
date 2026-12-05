@@ -158,7 +158,7 @@ import Testing
 
 @Test func leaderLettersDefaultToSAndMAndNeverShareOneWithABannerVerb() {
     #expect(Verbs().playpause == "s" && Verbs().mute == "m")
-    #expect(Set(Verbs().every.map(\.letter)).count == 9)
+    #expect(Set(Verbs().every.map(\.letter)).count == 10)
     let load = loadConfig(toml: "[keys.verbs]\nplaypause = \"u\"\nmute = \"t\"\n")
     #expect(load.problems == [] && load.config.verbs == Verbs(playpause: "u", mute: "t"))
     for bad in ["playpause = \"j\"", "playpause = \"pp\"", "playpause = \"1\"", "playpause = \"p\"", "playpause = \"o\"", "playpause = \"m\"",
@@ -166,7 +166,7 @@ import Testing
         let load = loadConfig(toml: "[keys.verbs]\n" + bad)
         #expect(load.config.verbs == Verbs(), "\(bad)")
         #expect(load.problems.count == 1 && load.problems[0].hasPrefix("keys.verbs"), "\(bad): \(load.problems)")
-        #expect(load.problems[0].hasSuffix("kept o x z a n p d s m"), "\(load.problems)")
+        #expect(load.problems[0].hasSuffix("kept o x z a n p d s m y"), "\(load.problems)")
     }
 }
 
@@ -366,4 +366,13 @@ import Testing
     #expect(loadConfig(toml: "[appearance]\nagent_border = \"still\"\n").config.agentBorder == .still)
     let bad = loadConfig(toml: "[appearance]\nagent_border = \"disco\"\n")
     #expect(bad.config.agentBorder == .comet && bad.problems.count == 1)
+}
+
+@Test func copyVerbTakesAFreeLetterWhenYIsTaken() {
+    #expect(loadConfig(toml: "[keys.verbs]\ncopy = \"c\"\n").config.verbs.copy == "c")
+    let taken = loadConfig(toml: "[keys.verbs]\nsnooze = \"y\"\n")
+    #expect(taken.problems.isEmpty && taken.config.verbs == Verbs(snooze: "y", copy: "u"))
+    let both = loadConfig(toml: "[keys.verbs]\nsnooze = \"y\"\ncopy = \"y\"\n")
+    #expect(both.config.verbs == Verbs() && both.problems.count == 1, "set by hand, a clash is still a problem")
+    #expect(loadConfig(toml: "[keys.verbs]\nplaypause = \"y\"\n").config.verbs == Verbs(playpause: "y", copy: "u"))
 }

@@ -100,8 +100,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var testMeetings: [Meeting] = []  // from `gzyms meeting-test`
     private var meetingTestObserver: NSObjectProtocol?
     private let meetingPreview = MeetingPreview()
-    /// The banner asked for a second action it does not have; its hint row says so for a moment.
-    private var noAltBanner: String?
+    /// The banner's hint row says something for a moment ("No second action", "Copied").
+    private var bannerNote: (id: String, text: String)?
     private lazy var wizard = PermissionsWizard(model: model) { [weak self] g in self?.openGrant(g) }
     private var appsObservers: [NSObjectProtocol] = []
     private lazy var settings = SettingsPanel(model: model, actions: settingsActions())
@@ -918,6 +918,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .dismiss: dismissBanner()
         case .next: stepBanner(1)
         case .previous: stepBanner(-1)
+        case .copy(let i): copyCode(i)
         case .snooze(let minutes):
             guard let b = notes.banner else { return }
             if b.meetingStart != nil, let m = meetings.first(where: { "meeting-\($0.id)" == b.id }) {
@@ -949,16 +950,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let b = notes.banner else { return }
         if alt && !b.hasAlt {
             // Right click and the alt letter never remove anything: without a second action the banner just says so.
-            noAltBanner = b.id
-            notesChanged()
-            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-                guard let self, noAltBanner == b.id else { return }
-                noAltBanner = nil
-                notesChanged()
-            }
+            flashNote(b, "No second action")
             return
         }
         open(b.id, alt: alt)
+    }
+
+    private func flashNote(_ b: GzymsNotification, _ text: String) {
+        bannerNote = (b.id, text)
+        notesChanged()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+            guard let self, bannerNote?.id == b.id, bannerNote?.text == text else { return }
+            bannerNote = nil
+            notesChanged()
+        }
+    }
+
+    /// y on the banner: the code goes to the clipboard as plain text, the banner stays. Never logged, only that it happened.
+    private func copyCode(_ i: Int) {
+        guard let b = notes.banner else { return }
+        let codes = BannerCode.codes(b)
+        guard codes.indices.contains(i) else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(codes[i], forType: .string)
+        logNote(b, "copied code")
+        flashNote(b, "Copied")
     }
 
     /// `gzyms notifications clear` and the palette's Clear all notifications: every list and the missed ones.
@@ -1050,6 +1066,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func notesChanged() {
         // The tap decides on its own thread, from these two values.
         chords.bannerUp = notes.banner != nil
+        chords.codes = notes.banner.map { BannerCode.codes($0).count } ?? 0
         chords.queued = notes.waiting > 0
         syncPause()  // a banner that comes while the leader is active stands still from the start
         // Heard when it enters the stack, on screen or waiting, whatever let it in. An armageddon plays its own.
@@ -1067,7 +1084,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let remaining = toStart.map { $0 > 0 ? $0 : nil } ?? notes.remaining(now: ProcessInfo.processInfo.systemUptime)
             island.show(b, icon: b.app.flatMap(AppIcons.icon(for:)), theme: model.config.theme, on: screen,
                         total: total, remaining: remaining, running: b.meetingStart != nil ? (toStart ?? 0) > 0 : !notes.isPaused,
-                        hints: noAltBanner == b.id ? ChordHints(snoozeMinutes: nil, note: "No second action")
+                        hints: bannerNote?.id == b.id ? ChordHints(snoozeMinutes: nil, note: bannerNote?.text)
                             : chords.hints ?? (island.hovered ? chords.hoverHints : nil),
                         queue: notes.queue)
         } else {
