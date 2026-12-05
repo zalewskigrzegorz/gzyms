@@ -76,7 +76,7 @@ extension NotificationStore.Saved {
         var out = dnd.map { $0 == .distantFuture ? "Do not disturb: on\n\n" : "Do not disturb: on until \(time($0))\n\n" } ?? ""
         guard !all.isEmpty else { return out + "No notifications.\n" }
         let groups: [(NotificationRow.Place, String)] = [(.stack, "Stack, 1 is on screen"), (.waiting, "Waiting for room in the stack"),
-                                                        (.list, "In the lists"), (.missed, "Missed while you were away"), (.snoozed, "Snoozed")]
+                                                        (.list, "In the lists"), (.missed, "Missed"), (.snoozed, "Snoozed")]
         out += groups.compactMap { place, name in
             let g = all.filter { $0.place == place }
             return g.isEmpty ? nil : "\(name) (\(g.count)):\n" + g.map(line).joined(separator: "\n") + "\n"

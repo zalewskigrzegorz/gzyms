@@ -93,13 +93,26 @@ public let duplicateNoticeID = "gzyms-duplicates"
 /// Id of the notification when a quiet period ends: clicking it opens the missed list instead of a link.
 public let awayNoticeID = "gzyms-away"
 
-/// When a quiet period ends: the island's one line about the missed list. nil when it is empty.
-public func awayNotice(missed: Int) -> String? {
-    missed > 0 ? "\(missed) notification\(missed == 1 ? "" : "s") while you were away" : nil
+/// What kept the screen quiet. When several overlap, the one that ends last closes the period and names it.
+public enum QuietCause: CaseIterable, Sendable {
+    case away, doNotDisturb, sharing
+
+    var phrase: String {
+        switch self {
+        case .away: "while you were away"
+        case .doNotDisturb: "during Do Not Disturb"
+        case .sharing: "while the screen was shared"
+        }
+    }
 }
 
-/// The missed list's popup header.
-public func missedTitle(_ count: Int) -> String { "Missed while you were away · \(count)" }
+/// When a quiet period ends: the island's one line about the missed list. nil when it is empty.
+public func awayNotice(missed: Int, cause: QuietCause) -> String? {
+    missed > 0 ? "\(missed) notification\(missed == 1 ? "" : "s") \(cause.phrase)" : nil
+}
+
+/// The missed list's popup header. The list can hold several periods, so it names none.
+public func missedTitle(_ count: Int) -> String { "Missed · \(count)" }
 
 /// "A", "A and B", "A, B and C".
 public func joinNames(_ names: [String]) -> String {
