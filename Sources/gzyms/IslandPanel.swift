@@ -71,8 +71,11 @@ final class IslandPanel: NSPanel {
     /// A new notification while one is up swaps the content in place; only an empty island slides.
     /// Called again on hover, so the countdown restarts from the store's `remaining` or stands still.
     func show(_ n: GzymsNotification, icon: NSImage?, theme: Theme, on screen: NSScreen, total: Double?, remaining: Double?, running: Bool, hints: ChordHints?, queue: [GzymsNotification] = []) {
+        let read = ProcessInfo.processInfo.systemUptime
         open = { [weak self] in
-            self?.show(n, icon: icon, theme: theme, on: screen, total: total, remaining: remaining, running: running, hints: hints, queue: queue)
+            // The text comes after the icon's entry: the store's clock ran meanwhile, so the bar ends when the banner goes.
+            let left = NotificationStore.left(remaining, running: running, elapsed: ProcessInfo.processInfo.systemUptime - read)
+            self?.show(n, icon: icon, theme: theme, on: screen, total: total, remaining: left, running: running, hints: hints, queue: queue)
         }
         let wasShown = shown != nil
         if pillFor != n.id { pillFor = nil }  // another banner took the place: it shows whole
@@ -304,8 +307,9 @@ final class IslandPanel: NSPanel {
         }
     }
 
-    override func mouseEntered(with event: NSEvent) { hovered = true; onHover(true) }
-    override func mouseExited(with event: NSEvent) { hovered = false; onHover(false) }
+    // Logged: a banner that left 6 s after a hover could not tell a missed enter from the parked NC window (12-01).
+    override func mouseEntered(with event: NSEvent) { log("island: hover on \(shown?.id ?? "none")"); hovered = true; onHover(true) }
+    override func mouseExited(with event: NSEvent) { log("island: hover off \(shown?.id ?? "none")"); hovered = false; onHover(false) }
 }
 
 /// The app icon flying from a hiding banner into its place on the bar (the prototype's "lot do ikony").

@@ -449,6 +449,11 @@ public struct NotificationStore: Sendable {
 
     public func remaining(now: Double) -> Double? { pausedLeft ?? deadline.map { max(0, $0 - now) } }
 
+    /// What a countdown read `elapsed` seconds ago shows now: a running one went on meanwhile, a paused one stood still.
+    public static func left(_ remaining: Double?, running: Bool, elapsed: Double) -> Double? {
+        running ? remaining.map { max(0, $0 - elapsed) } : remaining
+    }
+
     /// The next moment `tick` has work: the banner's expiry, the earliest snooze coming back or a push falling due.
     public var nextDeadline: Double? { ([deadline] + snoozed.map(\.at) + toPhone.values.map(\.at)).compactMap { $0 }.min() }
 

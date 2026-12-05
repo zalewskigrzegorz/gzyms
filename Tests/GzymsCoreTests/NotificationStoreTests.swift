@@ -626,3 +626,21 @@ func aHigherLevelWaitsForTheBannerOnScreen(level: NotifyLevel) {
     s.next(now: 1)
     #expect(s.queue.map(\.id) == ["i", "e"])
 }
+
+/// The icon enters first and the text ~0.65 s later: the bar drawn then must end with the store's deadline, not after it.
+@Test(arguments: [
+    (Double?.some(6), true, 0.65, Double?.some(5.35)),  // running: the clock went on while the icon entered
+    (6, true, 9, 0),                                     // overdue: an empty bar, never negative
+    (6, false, 0.65, 6),                                 // paused by hover: it stood still
+    (nil, true, 0.65, nil),                              // until acted on: no countdown at all
+])
+func countdownAfterIconEntry(remaining: Double?, running: Bool, elapsed: Double, left: Double?) {
+    #expect(NotificationStore.left(remaining, running: running, elapsed: elapsed) == left)
+}
+
+@Test func barEndsWithTheDeadlineAfterIconEntry() {
+    var s = NotificationStore()
+    s.post(note("a"), now: 0)
+    let read = s.remaining(now: 0)  // what the icon was shown with
+    #expect(NotificationStore.left(read, running: true, elapsed: 0.65) == s.remaining(now: 0.65))
+}
