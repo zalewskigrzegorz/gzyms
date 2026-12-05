@@ -134,15 +134,19 @@ private func agent(_ id: String, _ state: AgentState, _ source: AgentSource = .t
 @Test func theFirstLookOnlyLooksThenWaitsNotifiesOnceAndAnAnswerDismisses() {
     var w = AgentWatch()
     let id = AgentWatch.noteID("tuios:a")
-    #expect(w.look(.tuios, [agent("a", .waits), agent("b", .working)], now: at0, doneAfter: 0) == ([], []))
-    #expect(w.look(.tuios, [agent("a", .waits)], now: at0, doneAfter: 0) == ([], []))  // still waits, b left without a note
-    var r = w.look(.tuios, [agent("a", .working)], now: at0, doneAfter: 0)
+    var r = w.look(.tuios, [agent("a", .waits), agent("b", .working)], now: at0, doneAfter: 0)
+    #expect(r.dismiss.isEmpty && r.notify.isEmpty)
+    r = w.look(.tuios, [agent("a", .waits)], now: at0, doneAfter: 0)
+    #expect(r.dismiss.isEmpty && r.notify.isEmpty)  // still waits, b left without a note
+    r = w.look(.tuios, [agent("a", .working)], now: at0, doneAfter: 0)
     #expect(r.dismiss.isEmpty && r.notify.isEmpty)  // the start-up wait had no note to take away
     r = w.look(.tuios, [agent("a", .waits, message: "approve rm")], now: at0, doneAfter: 0)
+    #expect(r.notify.isEmpty && r.again == AgentWatch.settle)  // held until the wait holds
+    r = w.look(.tuios, [agent("a", .waits)], now: at0 + AgentWatch.settle, doneAfter: 0)
     #expect(r.notify.map(\.id) == [id] && r.notify.first?.title == "a waits for you" && r.notify.first?.body == "approve rm")
-    #expect(r.notify.first?.level == .warning)
-    #expect(w.look(.tuios, [agent("a", .waits)], now: at0, doneAfter: 0).notify.isEmpty)  // once
-    r = w.look(.tuios, [agent("a", .working)], now: at0, doneAfter: 0)
+    #expect(r.notify.first?.level == .warning && r.again == nil)
+    #expect(w.look(.tuios, [agent("a", .waits)], now: at0 + 10, doneAfter: 0).notify.isEmpty)  // once
+    r = w.look(.tuios, [agent("a", .working)], now: at0 + 11, doneAfter: 0)
     #expect(r.dismiss == [id] && r.notify.isEmpty)
     #expect(AgentWatch.key(noteID: id) == "tuios:a" && AgentWatch.key(noteID: "plugin:log-watcher:x") == nil)
 }
@@ -154,10 +158,13 @@ private func agent(_ id: String, _ state: AgentState, _ source: AgentSource = .t
     var r = w.look(.tuios, [agent("a", .done), agent("b", .working)], now: at0 + 60, doneAfter: 180)
     #expect(r.notify.isEmpty)
     r = w.look(.tuios, [agent("a", .done), agent("b", .idle)], now: at0 + 200, doneAfter: 180)
+    #expect(r.notify.isEmpty)
+    r = w.look(.tuios, [agent("a", .done), agent("b", .idle)], now: at0 + 203, doneAfter: 180)
     #expect(r.notify.map(\.title) == ["b is done"] && r.notify.first?.body == "after 4 min" && r.notify.first?.level == .info)
     // Its note leaves when it works again, and when it leaves the bar.
     #expect(w.look(.tuios, [agent("a", .done), agent("b", .working)], now: at0 + 210, doneAfter: 180).dismiss == [AgentWatch.noteID("tuios:b")])
     _ = w.look(.tuios, [agent("b", .waits)], now: at0 + 220, doneAfter: 180)
+    _ = w.look(.tuios, [agent("b", .waits)], now: at0 + 223, doneAfter: 180)
     #expect(w.look(.tuios, [], now: at0 + 230, doneAfter: 180).dismiss == [AgentWatch.noteID("tuios:b")])
 }
 
@@ -165,7 +172,8 @@ private func agent(_ id: String, _ state: AgentState, _ source: AgentSource = .t
     var w = AgentWatch()
     _ = w.look(.claude, [], now: at0, doneAfter: 180)
     _ = w.look(.claude, [agent("c", .working, .claude, since: at0)], now: at0 + 100, doneAfter: 180)
-    let r = w.look(.claude, [agent("c", .done, .claude, since: at0 + 200)], now: at0 + 500, doneAfter: 180)
+    _ = w.look(.claude, [agent("c", .done, .claude, since: at0 + 200)], now: at0 + 500, doneAfter: 180)
+    let r = w.look(.claude, [agent("c", .done, .claude, since: at0 + 200)], now: at0 + 505, doneAfter: 180)
     #expect(r.notify.first?.body == "after 4 min")  // 200 s of work, not the 400 s between looks
 }
 
@@ -173,10 +181,35 @@ private func agent(_ id: String, _ state: AgentState, _ source: AgentSource = .t
     var w = AgentWatch()
     _ = w.look(.tuios, [], now: at0, doneAfter: 0)
     _ = w.look(.tuios, [agent("a", .waits)], now: at0, doneAfter: 0)
+    _ = w.look(.tuios, [agent("a", .waits)], now: at0 + 5, doneAfter: 0)
     _ = w.look(.claude, [], now: at0, doneAfter: 0)
     #expect(w.forget(.tuios) == [AgentWatch.noteID("tuios:a")])
-    #expect(w.look(.tuios, [agent("a", .waits)], now: at0, doneAfter: 0).notify.isEmpty)
-    #expect(w.look(.claude, [agent("c", .waits, .claude)], now: at0, doneAfter: 0).notify.count == 1)  // claude was not touched
+    #expect(w.look(.tuios, [agent("a", .waits)], now: at0 + 6, doneAfter: 0).notify.isEmpty)
+    _ = w.look(.claude, [agent("c", .waits, .claude)], now: at0, doneAfter: 0)
+    #expect(w.look(.claude, [agent("c", .waits, .claude)], now: at0 + 5, doneAfter: 0).notify.count == 1)  // claude was not touched
+}
+
+/// A queued message started the agent again a second after its turn ended: the banner flashed for 1 s (Greg, 2026-12-05).
+@Test(arguments: [AgentState.waits, .done, .idle])
+func aStateThatDoesNotHoldNeverShows(state: AgentState) {
+    var w = AgentWatch()
+    _ = w.look(.tuios, [], now: at0, doneAfter: 0)
+    _ = w.look(.tuios, [agent("a", .working)], now: at0, doneAfter: 0)
+    var r = w.look(.tuios, [agent("a", state)], now: at0 + 100, doneAfter: 0)
+    #expect(r.notify.isEmpty && r.again == AgentWatch.settle)
+    r = w.look(.tuios, [agent("a", .working)], now: at0 + 101, doneAfter: 0)
+    #expect(r.notify.isEmpty && r.dismiss.isEmpty && r.again == nil)
+    #expect(w.look(.tuios, [agent("a", .working)], now: at0 + 110, doneAfter: 0).notify.isEmpty)
+}
+
+@Test func aRunThatGoesOnAfterAFlashKeepsItsStart() {
+    var w = AgentWatch()
+    _ = w.look(.tuios, [], now: at0, doneAfter: 180)
+    _ = w.look(.tuios, [agent("a", .working)], now: at0, doneAfter: 180)
+    _ = w.look(.tuios, [agent("a", .done)], now: at0 + 200, doneAfter: 180)
+    _ = w.look(.tuios, [agent("a", .working)], now: at0 + 201, doneAfter: 180)
+    _ = w.look(.tuios, [agent("a", .done)], now: at0 + 300, doneAfter: 180)  // 99 s since the flash, 300 s of the run
+    #expect(w.look(.tuios, [agent("a", .done)], now: at0 + 303, doneAfter: 180).notify.first?.body == "after 5 min")
 }
 
 // MARK: - Moving out of the catalog

@@ -237,8 +237,13 @@ public func agentSourceStatus(on: Bool, look: AgentSourceLook?, plugin: ClaudePl
 /// Decides the banners: once when an agent starts to wait, once when a run of at least `doneAfter` ends.
 /// An agent has at most one notification, and it goes when the agent leaves that state or the bar.
 /// The first look of a source (after Gzyms starts or the source comes on) only looks.
+/// A state has to hold `settle` seconds first: an agent that a queued message starts again a second after its turn
+/// ended flashed a banner and its sound for one second (Greg, 2026-12-05).
 public struct AgentWatch: Sendable {
-    private struct Seen: Sendable { var state: AgentState; var workingSince: Date?; var note: AgentState? }
+    public static let settle: TimeInterval = 3
+    /// A note waiting for its state to hold. `runSince`: the run it ends, kept if the agent works on.
+    private struct Held: Sendable { var note: GzymsNotification; var state: AgentState; var at: Date; var runSince: Date? }
+    private struct Seen: Sendable { var state: AgentState; var workingSince: Date?; var note: AgentState?; var held: Held? }
     private var seen: [String: Seen] = [:]
     private var looked: Set<AgentSource> = []
     public init() {}
@@ -250,10 +255,11 @@ public struct AgentWatch: Sendable {
         return id.hasPrefix(prefix) ? String(id.dropFirst(prefix.count)) : nil
     }
 
-    /// Notifications to take away (first) and to post.
-    public mutating func look(_ source: AgentSource, _ agents: [Agent], now: Date, doneAfter: TimeInterval) -> (dismiss: [String], notify: [GzymsNotification]) {
+    /// Notifications to take away (first) and to post, and in how many seconds to look again for a held one (nil = none).
+    public mutating func look(_ source: AgentSource, _ agents: [Agent], now: Date, doneAfter: TimeInterval)
+        -> (dismiss: [String], notify: [GzymsNotification], again: TimeInterval?) {
         let first = looked.insert(source).inserted
-        var dismiss: [String] = [], notify: [GzymsNotification] = []
+        var dismiss: [String] = [], notify: [GzymsNotification] = [], again: TimeInterval?
         let keys = Set(agents.map(\.key))
         for (k, s) in seen where k.hasPrefix(source.rawValue + ":") && !keys.contains(k) {
             if s.note != nil { dismiss.append(Self.noteID(k)) }
@@ -262,25 +268,33 @@ public struct AgentWatch: Sendable {
         for a in agents {
             let old = seen[a.key]
             var s = Seen(state: a.state, workingSince: a.state == .working ? (old?.state == .working ? old?.workingSince : a.since ?? now) : nil,
-                         note: old?.note)
+                         note: old?.note, held: old?.held)
+            if let h = s.held, h.state == .done ? a.state != .done && a.state != .idle : a.state != h.state {
+                s.held = nil  // it did not hold: never shown, never heard
+                if h.state == .done, a.state == .working { s.workingSince = h.runSince }  // the same run goes on
+            }
             // You answered, or it works again: the notification has nothing left to say.
             if let n = s.note, n == .waits ? a.state != .waits : (a.state == .working || a.state == .waits) {
                 dismiss.append(Self.noteID(a.key))
                 s.note = nil
             }
             if !first, a.state == .waits, old?.state != .waits {
-                notify.append(note(a, level: .warning, sound: "waiting", title: "\(a.name) waits for you", body: a.message, now: now))
-                s.note = .waits
+                s.held = Held(note: note(a, level: .warning, sound: "waiting", title: "\(a.name) waits for you", body: a.message, now: now),
+                              state: .waits, at: now, runSince: nil)
             } else if !first, old?.state == .working, a.state == .done || a.state == .idle, let start = old?.workingSince {
                 let took = (a.since ?? now).timeIntervalSince(start)
                 if took >= doneAfter {
-                    notify.append(note(a, level: .info, sound: "success", title: "\(a.name) is done", body: "after \(Int((took / 60).rounded(.up))) min", now: now))
-                    s.note = .done
+                    s.held = Held(note: note(a, level: .info, sound: "success", title: "\(a.name) is done", body: "after \(Int((took / 60).rounded(.up))) min", now: now),
+                                  state: .done, at: now, runSince: start)
                 }
+            }
+            if let h = s.held {
+                let left = Self.settle - now.timeIntervalSince(h.at)
+                if left <= 0 { notify.append(h.note); s.note = h.state; s.held = nil } else { again = min(again ?? left, left) }
             }
             seen[a.key] = s
         }
-        return (dismiss, notify)
+        return (dismiss, notify, again)
     }
 
     /// The source went off: its agents leave, and so do their notifications. Its next first look is quiet again.

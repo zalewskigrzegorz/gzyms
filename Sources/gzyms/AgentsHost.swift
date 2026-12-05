@@ -195,6 +195,12 @@ final class AgentsHost {
         let r = watch.look(s, agents, now: Date(), doneAfter: TimeInterval(settings.doneAfter * 60))
         r.dismiss.forEach(onDismiss)
         r.notify.forEach(onNotify)
+        // A held note: tuios may say nothing more, so look once more when its state has held long enough.
+        if let again = r.again {
+            DispatchQueue.main.asyncAfter(deadline: .now() + again) { [weak self] in
+                MainActor.assumeIsolated { s == .tuios ? self?.lookTuios() : self?.lookClaude() }
+            }
+        }
         if looks[s] != AgentSourceLook(agents: agents) { looks[s] = AgentSourceLook(agents: agents); publish() }
     }
 
