@@ -4,11 +4,14 @@ import Testing
 
 private let wall = Date(timeIntervalSince1970: 1_800_000_000)
 
-@Test func theNoticeCountsTheMissedList() {
-    #expect(awayNotice(missed: 0) == nil)
-    #expect(awayNotice(missed: 1) == "1 notification while you were away")
-    #expect(awayNotice(missed: 7) == "7 notifications while you were away")
-    #expect(missedTitle(7) == "Missed while you were away · 7")
+@Test(arguments: [(QuietCause.away, "while you were away"), (.doNotDisturb, "during Do Not Disturb"), (.sharing, "while the screen was shared")],
+      [(0, nil), (1, "1 notification"), (7, "7 notifications")] as [(Int, String?)])
+func theNoticeNamesTheCauseAndCountsTheMissedList(_ cause: (QuietCause, String), _ count: (Int, String?)) {
+    #expect(awayNotice(missed: count.0, cause: cause.0) == count.1.map { "\($0) \(cause.1)" })
+}
+
+@Test func theMissedTitleNamesNoCause() {
+    #expect(missedTitle(7) == "Missed · 7")
 }
 
 @Test func awayIsAQuietPeriod() {
@@ -44,6 +47,16 @@ private let wall = Date(timeIntervalSince1970: 1_800_000_000)
     s.post(note("newer"), now: 6)
     s.setDND(nil, now: 7)
     #expect(s.missedThisPeriod == 2 && s.missed.count == 3)
+}
+
+@Test func theLastCauseToEndClosesThePeriod() {
+    var s = NotificationStore()
+    s.setSharing(true, now: 0)
+    s.setDND(.distantFuture, now: 1)
+    s.setSharing(false, now: 2)
+    #expect(s.quietPeriod)  // sharing ended inside Do Not Disturb: no notice yet, Do Not Disturb will name the period
+    s.setDND(nil, now: 3)
+    #expect(!s.quietPeriod)
 }
 
 @Test func armageddonStillBreaksThroughALock() {
@@ -104,7 +117,7 @@ private let wall = Date(timeIntervalSince1970: 1_800_000_000)
     s.post(fresh, now: 1)
     let saved = s.saved(now: 1, wall: wall)
     #expect(saved.rows.filter { $0.place == .missed }.map(\.id) == ["fresh", "old"])
-    #expect(saved.text(now: wall).contains("Missed while you were away (2):"))
+    #expect(saved.text(now: wall).contains("Missed (2):"))
     var r = NotificationStore()
     r.restore(try JSONDecoder().decode(NotificationStore.Saved.self, from: JSONEncoder().encode(saved)), now: 0, wall: wall)
     #expect(r.missed.map(\.id) == ["fresh", "old"])

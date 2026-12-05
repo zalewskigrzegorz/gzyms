@@ -379,7 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// From the moon pill, `gzyms dnd` or a macOS Focus (`byFocus`); nil turns it off.
     private func setDND(_ until: Date?, byFocus: Bool = false) {
         if !byFocus { focusFollow.handSet() }
-        quietChange { notes.setDND(until, now: ProcessInfo.processInfo.systemUptime) }
+        quietChange(.doNotDisturb) { notes.setDND(until, now: ProcessInfo.processInfo.systemUptime) }
         log((until.map { $0 == .distantFuture ? "dnd: on until turned off" : "dnd: on until \(ISO8601DateFormatter().string(from: $0))" } ?? "dnd: off")
             + (byFocus ? ", macOS Focus \(until == nil ? "ended" : "started")" : ""))
         armDNDTimer()
@@ -411,7 +411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         screenShared = watched
         let on = sharingGate.read(watched) && model.config.quietSharing
         guard on != notes.sharing else { return }
-        quietChange { notes.setSharing(on, now: ProcessInfo.processInfo.systemUptime) }
+        quietChange(.sharing) { notes.setSharing(on, now: ProcessInfo.processInfo.systemUptime) }
         log(on ? "sharing: the screen is shared, notifications go quietly to their lists" : "sharing: off, banners show again")
         notesChanged()
     }
@@ -788,16 +788,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let on = screenLocked || screensAsleep
         guard on != notes.away else { return }
         log(on ? "away: locked or asleep, notifications go to the missed list" : "away: back")
-        quietChange { notes.setAway(on, now: ProcessInfo.processInfo.systemUptime) }
+        quietChange(.away) { notes.setAway(on, now: ProcessInfo.processInfo.systemUptime) }
         notesChanged()
     }
 
     /// Runs a change of away, Do Not Disturb or sharing. When it ends the quiet period with something missed, the
-    /// island says so once.
-    private func quietChange(_ change: () -> Void) {
+    /// island says so once, naming `cause`: the change that closed the period.
+    private func quietChange(_ cause: QuietCause, _ change: () -> Void) {
         let was = notes.quietPeriod
         change()
-        guard was, !notes.quietPeriod, let title = awayNotice(missed: min(notes.missedThisPeriod, notes.missed.count)) else { return }
+        guard was, !notes.quietPeriod, let title = awayNotice(missed: min(notes.missedThisPeriod, notes.missed.count), cause: cause) else { return }
         log("away: \(title)")
         post(GzymsNotification(id: awayNoticeID, app: nil, level: .info, title: title, subtitle: nil, body: nil,
                                link: nil, altLink: nil, sound: nil, at: Date()))
