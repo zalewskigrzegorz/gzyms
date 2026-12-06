@@ -33,6 +33,20 @@ func bannerCodes(_ text: String, _ codes: [String]) {
     #expect(BannerCode.codes(in: text) == codes, "\(text)")
 }
 
+/// Digits in a link belong to the link (⇧O), path and query alike; the code next to it still counts.
+@Test(arguments: [
+    ("Your code is 482913", ["482913"]),
+    ("Code 482913, details at https://x.com/login", ["482913"]),
+    ("Merged https://x.com/pull/482913", []),
+    ("Sign in: https://x.com/verify?code=123456", []),
+    ("PR #12 at https://github.com/a/b/pull/12.", ["#12"]),
+    ("See \"https://x.com/a1b2c3d4\" or `run 1234`", ["run 1234"]),
+    ("https://x.com/1234 then 5678", ["5678"]),
+] as [(String, [String])])
+func bannerCodesSkipLinks(_ text: String, _ codes: [String]) {
+    #expect(BannerCode.codes(in: text) == codes, "\(text)")
+}
+
 @Test func bannerCodesReadTitleSubtitleAndBody() {
     let n = GzymsNotification(id: "n", app: nil, level: .info, title: "Sign in", subtitle: "`AB12CD`", body: "Code 482913",
                               link: nil, altLink: nil, sound: nil, at: Date(timeIntervalSince1970: 0))
