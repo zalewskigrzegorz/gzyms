@@ -1,7 +1,7 @@
 import Foundation
 
 /// What `y` can copy from a banner: quoted or backticked text, `#` numbers, numbers, ids. Title, subtitle and body are
-/// read as one text. The order is by kind (backticks, quotes, `#`, numbers, ids), then by place in the text. At most
+/// read as one text. Nothing inside an http(s) link counts (`BannerLink`). The order is by kind (backticks, quotes, `#`, numbers, ids), then by place in the text. At most
 /// `max` codes, each one line of 1-64 characters, no repeats.
 public enum BannerCode {
     public static let max = 5
@@ -33,7 +33,8 @@ public enum BannerCode {
         let all = NSRange(location: 0, length: ns.length)
         // Digits inside an id (the 123 of a UUID) are the id's, not a number of their own.
         let ids = kinds[kinds.count - 1][0].matches(in: text, range: all).map(\.range)
-        var found: [String] = [], covered: [NSRange] = []
+        // A link is for ⇧O, never a code: nothing inside it counts, its path and query neither (`?code=123456`).
+        var found: [String] = [], covered = BannerLink.pattern.matches(in: text, range: all).map(\.range)
         for (i, kind) in kinds.enumerated() {
             for m in kind.flatMap({ $0.matches(in: text, range: all) }).sorted(by: { $0.range.location < $1.range.location }) {
                 let r = m.range(at: 1)
@@ -57,7 +58,7 @@ public enum BannerCode {
 /// in text order, at most `BannerCode.max`, no repeats. A link ends at a space, a quote, `<`, `>` or `|` (Slack's
 /// `<url|label>`). `. , ; : ! ?` and a closing bracket without its opening one at the end belong to the sentence.
 public enum BannerLink {
-    private static let pattern = try! NSRegularExpression(pattern: "https?://[^\\s<>|\"'`“”‘’„]+", options: .caseInsensitive)
+    static let pattern = try! NSRegularExpression(pattern: "https?://[^\\s<>|\"'`“”‘’„]+", options: .caseInsensitive)
     private static let pairs: [Character: Character] = [")": "(", "]": "[", "}": "{"]
 
     public static func links(_ n: GzymsNotification) -> [URL] {
