@@ -38,3 +38,26 @@ func bannerCodes(_ text: String, _ codes: [String]) {
                               link: nil, altLink: nil, sound: nil, at: Date(timeIntervalSince1970: 0))
     #expect(BannerCode.codes(n) == ["AB12CD", "482913"])
 }
+
+@Test(arguments: [
+    ("see https://example.com", ["https://example.com"]),
+    ("see <https://example.com/a?b=1&c=2>", ["https://example.com/a?b=1&c=2"]),
+    ("Done: https://example.com/x. Next!", ["https://example.com/x"]),
+    ("https://a.com/b, https://b.org/c! and https://a.com/b again", ["https://a.com/b", "https://b.org/c"]),
+    ("<https://slack.com/archives/C1|the thread> ok", ["https://slack.com/archives/C1"]),
+    ("(see https://en.wikipedia.org/wiki/Foo_(bar))", ["https://en.wikipedia.org/wiki/Foo_(bar)"]),
+    ("HTTP://UP.COM/x \"https://q.com/\"", ["HTTP://UP.COM/x", "https://q.com/"]),
+    ("example.com, mailto:a@b.c, ftp://x.y, https://", []),
+    ("no link here", []),
+    ("", []),
+] as [(String, [String])])
+func bannerLinks(_ text: String, _ links: [String]) {
+    #expect(BannerLink.links(in: text).map(\.absoluteString) == links, "\(text)")
+}
+
+@Test func bannerLinksReadTitleSubtitleAndBodyUpToTheMax() {
+    let n = GzymsNotification(id: "n", app: nil, level: .info, title: "PR https://github.com/a/b/pull/1", subtitle: nil,
+                              body: (2...7).map { "https://x.com/\($0)" }.joined(separator: " "), link: nil, altLink: nil, sound: nil,
+                              at: Date(timeIntervalSince1970: 0))
+    #expect(BannerLink.links(n).map(\.absoluteString) == ["https://github.com/a/b/pull/1"] + (2...5).map { "https://x.com/\($0)" })
+}

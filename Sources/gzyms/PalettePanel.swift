@@ -44,6 +44,22 @@ final class PalettePanel: NSPanel {
 
     // Gzyms has no Edit menu, so ⌘V and friends never reach the field on their own.
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags.subtracting(.shift) == .command, let key = event.charactersIgnoringModifiers,
+           let a = state.keyAction(key, shift: flags.contains(.shift)) {
+            orderOut(nil)
+            // Never logged: the code or the link, only that it happened.
+            switch a {
+            case .copy(let code):
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(code, forType: .string)
+                log("palette: copied code")
+            case .link(let url):
+                NSWorkspace.shared.open(url)
+                log("palette: opened link")
+            }
+            return true
+        }
         let edit: [String: Selector] = ["v": #selector(NSText.paste(_:)), "c": #selector(NSText.copy(_:)), "x": #selector(NSText.cut(_:)),
                                         "a": #selector(NSText.selectAll(_:))]
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command, let key = event.charactersIgnoringModifiers?.lowercased(),

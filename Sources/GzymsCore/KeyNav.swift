@@ -2,8 +2,8 @@
 public enum NavKey: Equatable, Sendable {
     case letter(String), esc, enter, space, up, down, left, right, modified, other
 
-    /// From a macOS key code; `modified` = ⌘, ⌃ or ⌥ held.
-    public init(keyCode: Int64, modified: Bool) {
+    /// From a macOS key code; `modified` = ⌘, ⌃ or ⌥ held. With `shift` a letter comes upper case (⇧O).
+    public init(keyCode: Int64, modified: Bool, shift: Bool = false) {
         if modified { self = .modified; return }
         switch keyCode {
         case 36, 76: self = .enter
@@ -13,7 +13,7 @@ public enum NavKey: Equatable, Sendable {
         case 124: self = .right
         case 125: self = .down
         case 126: self = .up
-        default: self = Shortcut.key(forCode: keyCode).map(NavKey.letter) ?? .other
+        default: self = Shortcut.key(forCode: keyCode).map { .letter(shift && $0.first?.isLetter == true ? $0.uppercased() : $0) } ?? .other
         }
     }
 }
@@ -26,8 +26,8 @@ public struct HintTarget: Equatable, Sendable {
 }
 
 /// What the banner does from the keyboard.
-/// `copy`: the banner's code at that place of `BannerCode.codes`.
-public enum ChordAction: Equatable, Sendable { case open, dismiss, alt, snooze(minutes: Int), next, previous, copy(Int) }
+/// `copy`: the banner's code at that place of `BannerCode.codes`. `link`: its link at that place of `BannerLink.links`.
+public enum ChordAction: Equatable, Sendable { case open, dismiss, alt, snooze(minutes: Int), next, previous, copy(Int), link(Int) }
 
 /// The banner's letters (`[keys.verbs]`, formerly `[notifications.letters]`). In an open popup `open` also chooses
 /// a row and `dismiss` removes one; `clear` twice (dd) clears a notification list. j and k always step through the
@@ -67,6 +67,8 @@ public enum NavEvent: Equatable, Sendable {
     case banner(up: Bool)
     /// How many codes the banner on screen has (`BannerCode`); the copy letter means something only above 0.
     case codes(Int)
+    /// How many links it has (`BannerLink`); ⇧ and the open letter mean something only above 0.
+    case links(Int)
     /// The clock, for a snooze or a copy waiting to settle.
     case tick
     /// A popup opened (or closed, nil) outside the mode, by the mouse; the targets are its bar's.
@@ -140,9 +142,9 @@ public struct KeyNav: Sendable {
     private var usedWhileHeld = false
     private var lastAt = 0.0
     private var bannerUp = false
-    /// z's and y's typed on the banner, and when the last one came.
-    private var zs = 0, ys = 0, zAt = 0.0
-    private var codes = 0
+    /// z's, y's and ⇧O's typed on the banner, and when the last one came.
+    private var zs = 0, ys = 0, os = 0, zAt = 0.0
+    private var codes = 0, links = 0
     /// When the first d of a dd came; nil = none waiting.
     private var dAt: Double?
     private let chars: String
@@ -172,8 +174,15 @@ public struct KeyNav: Sendable {
     public var snoozePreview: Int? { zs == 0 ? nil : Self.snoozeMinutes[min(zs, Self.snoozeMinutes.count) - 1] }
     /// Which code the pending y's would copy (y the first, yy the second, round again); nil = no y pressed.
     public var copyPreview: Int? { ys == 0 || codes == 0 ? nil : (ys - 1) % codes }
+    /// Which link the pending ⇧O's would open, like `copyPreview`.
+    public var linkPreview: Int? { os == 0 || links == 0 ? nil : (os - 1) % links }
+    /// Shift and the open letter: opens a link of the banner.
+    private var linkKey: String { verbs.open.uppercased() }
 
     public mutating func handle(_ e: NavEvent, now: Double) -> (swallow: Bool, actions: [NavAction]) {
+        var e = e
+        // Any shifted letter but ⇧O on a banner with a link is the letter itself, as before.
+        if case .key(.letter(let c)) = e, c != c.lowercased(), !(bannerUp && links > 0 && c == linkKey) { e = .key(.letter(c.lowercased())) }
         if context != .bar {
             guard case .key(let k) = e else { return (false, []) }
             return window(k)
@@ -185,7 +194,7 @@ public struct KeyNav: Sendable {
             if !on { enter(t); lastAt = now }
             return (false, [])
         case .off:
-            zs = 0; ys = 0; mouse = nil
+            zs = 0; ys = 0; os = 0; mouse = nil
             return (false, on ? exit() : [])
         case .popup(let id, let t):
             // The mode's own popups echo back here; while it is on, the mode owns the popup.
@@ -193,16 +202,19 @@ public struct KeyNav: Sendable {
             return (false, [])
         case .banner(let up):
             bannerUp = up
-            if !up { zs = 0; ys = 0; codes = 0; hovered = false }  // a snooze is for the banner it was typed on; gone, no exit event comes
+            if !up { zs = 0; ys = 0; os = 0; codes = 0; links = 0; hovered = false }  // a snooze is for the banner it was typed on; gone, no exit event comes
             return (false, [])
         case .codes(let c):
             codes = c; ys = 0
+            return (false, [])
+        case .links(let c):
+            links = c; os = 0
             return (false, [])
         case .hover(let h):
             hovered = h
             return (false, [])
         case .tick:
-            guard zs > 0 || ys > 0, !held, now - zAt >= Self.snoozeSettle - 1e-9 else { return (false, []) }
+            guard zs > 0 || ys > 0 || os > 0, !held, now - zAt >= Self.snoozeSettle - 1e-9 else { return (false, []) }
             return (false, settle() + (on ? exit() : []))
         case .leaderDown(let t):
             guard !held else { return (!modifierLeader, []) }  // auto-repeat
@@ -252,7 +264,7 @@ public struct KeyNav: Sendable {
     private mutating func bar(_ k: NavKey, now: Double) -> [NavAction] {
         switch k {
         case .esc:
-            if zs > 0 || ys > 0 { zs = 0; ys = 0; return [] }
+            if zs > 0 || ys > 0 || os > 0 { zs = 0; ys = 0; os = 0; return [] }
             if !typed.isEmpty { typed = ""; return [] }
             return exit()
         case .space: return [.palette] + exit()
@@ -277,18 +289,19 @@ public struct KeyNav: Sendable {
         }
     }
 
-    /// `clear` is for an open list only, `copy` for a banner with a code.
+    /// `clear` is for an open list only, `copy` for a banner with a code, ⇧O for one with a link.
     private func isBannerVerb(_ c: String) -> Bool {
-        c == "j" || c == "k" || (c != verbs.clear && (c != verbs.copy || codes > 0) && verbs.all.contains { $0.letter == c })
+        c == "j" || c == "k" || (c == linkKey && links > 0) || (c != verbs.clear && (c != verbs.copy || codes > 0) && verbs.all.contains { $0.letter == c })
     }
 
-    /// A banner verb: what it does, and whether it ends the mode. A z or a y only counts; it settles later.
-    /// Any other verb drops a pending snooze or copy.
+    /// A banner verb: what it does, and whether it ends the mode. A z, a y or a ⇧O only counts; it settles later.
+    /// Any other verb drops a pending snooze, copy or link.
     private mutating func banner(_ c: String, now: Double) -> (actions: [NavAction], ends: Bool)? {
         guard isBannerVerb(c) else { return nil }
-        if c == verbs.snooze { zs += 1; ys = 0; zAt = now; return ([], false) }
-        if c == verbs.copy { ys += 1; zs = 0; zAt = now; return ([], false) }
-        zs = 0; ys = 0
+        if c == verbs.snooze { zs += 1; ys = 0; os = 0; zAt = now; return ([], false) }
+        if c == verbs.copy { ys += 1; zs = 0; os = 0; zAt = now; return ([], false) }
+        if c == linkKey { os += 1; zs = 0; ys = 0; zAt = now; return ([], false) }
+        zs = 0; ys = 0; os = 0
         switch c {
         case verbs.open: return ([.banner(.open)], true)
         case verbs.dismiss: return ([.banner(.dismiss)], true)
@@ -299,9 +312,10 @@ public struct KeyNav: Sendable {
     }
 
     private mutating func settle() -> [NavAction] {
-        defer { zs = 0; ys = 0 }
+        defer { zs = 0; ys = 0; os = 0 }
         if let m = snoozePreview { return [.banner(.snooze(minutes: m))] }
         if let i = copyPreview { return [.banner(.copy(i))] }
+        if let i = linkPreview { return [.banner(.link(i))] }
         return []
     }
 
@@ -353,7 +367,7 @@ public struct KeyNav: Sendable {
     }
 
     private mutating func exit() -> [NavAction] {
-        on = false; hints = [:]; typed = ""; popup = nil; targets = []; usedWhileHeld = false; zs = 0; ys = 0; mouse = nil; dAt = nil
+        on = false; hints = [:]; typed = ""; popup = nil; targets = []; usedWhileHeld = false; zs = 0; ys = 0; os = 0; mouse = nil; dAt = nil
         return [.exit]
     }
 

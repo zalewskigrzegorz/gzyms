@@ -117,7 +117,7 @@ public struct BannerView: View {
 
     /// Each item with an action lights up under the pointer, and the island's panel runs the lit one on a click.
     private func hintRows(_ hints: ChordHints) -> some View {
-        let rows = hints.rows(alt: n.hasAlt ? n.altLabel ?? "alt" : nil, waiting: waiting, codes: BannerCode.codes(n))
+        let rows = hints.rows(alt: n.hasAlt ? n.altLabel ?? "alt" : nil, waiting: waiting, codes: BannerCode.codes(n), links: BannerLink.links(n))
         return VStack(alignment: .leading, spacing: 2) {
             ForEach(Array(rows.enumerated()), id: \.offset) { r, row in
                 HStack(spacing: 0) {
@@ -346,18 +346,20 @@ public struct ChordHints: Equatable, Sendable {
     public var snoozeMinutes: Int?
     /// Set once y was pressed: which code it would copy. Settles like the snooze.
     public var copyIndex: Int?
+    /// Set once ⇧O was pressed: which link it would open. Settles like the snooze.
+    public var linkIndex: Int?
     public var verbs: Verbs
     /// The held modifier leader's symbol ("⌃"); nil = the mode is on, the letters go alone.
     public var hold: String?
     /// Says something for a moment in place of the letters ("No second action").
     public var note: String?
-    public init(snoozeMinutes: Int?, copyIndex: Int? = nil, verbs: Verbs = Verbs(), hold: String? = nil, note: String? = nil) {
-        self.snoozeMinutes = snoozeMinutes; self.copyIndex = copyIndex; self.verbs = verbs; self.hold = hold; self.note = note
+    public init(snoozeMinutes: Int?, copyIndex: Int? = nil, linkIndex: Int? = nil, verbs: Verbs = Verbs(), hold: String? = nil, note: String? = nil) {
+        self.snoozeMinutes = snoozeMinutes; self.copyIndex = copyIndex; self.linkIndex = linkIndex; self.verbs = verbs; self.hold = hold; self.note = note
     }
 
     /// The hint lines, each a list of items. `alt` is the second action's name; nil = the banner has none.
-    /// `codes`: what y can copy (`BannerCode`); none = no copy hint.
-    public func rows(alt: String?, waiting: Int = 0, codes: [String] = []) -> [[HintItem]] {
+    /// `codes`: what y can copy (`BannerCode`); none = no copy hint. `links`: what ⇧O can open (`BannerLink`); none = no link hint.
+    public func rows(alt: String?, waiting: Int = 0, codes: [String] = [], links: [URL] = []) -> [[HintItem]] {
         if let note { return [[HintItem(note)]] }
         let v = verbs, h = hold ?? ""
         let k = { (l: String) in h.isEmpty ? l : h + l.uppercased() }
@@ -366,11 +368,20 @@ public struct ChordHints: Equatable, Sendable {
             let next = codes.count > 1 ? " · \(k(v.copy)) for next" : ""
             return [[HintItem("copy \(i + 1)/\(codes.count): \(Self.short(codes[i]))\(next)")]]
         }
+        // A capital is shift (O); held, the chord names it (⌃⇧O). ⇧ alone reads badly in the monospaced row.
+        let lk = h.isEmpty ? v.open.uppercased() : h + "⇧" + v.open.uppercased()
+        if let i = linkIndex, links.indices.contains(i) {
+            let next = links.count > 1 ? " · \(lk) for next" : ""
+            return [[HintItem("open \(i + 1)/\(links.count): \(Self.site(links[i]))\(next)")]]
+        }
         var rows = [[HintItem("\(k(v.open)) open", .open), HintItem("\(k(v.dismiss)) dismiss", .dismiss),
                      HintItem("\(k(v.snooze)) snooze", .snooze(minutes: KeyNav.snoozeMinutes[0]))]]
         if let first = codes.first {
             rows.append([HintItem("\(k(v.copy)) copy \(Self.short(first))", .copy(0))]
                         + (codes.count > 1 ? [HintItem("\(k(v.copy) + k(v.copy)) next code")] : []))
+        }
+        if let first = links.first {
+            rows.append([HintItem("\(lk) open \(Self.site(first))", .link(0))] + (links.count > 1 ? [HintItem("\(lk + lk) next link")] : []))
         }
         if let alt { rows.append([HintItem("\(k(v.alt)) \(alt)", .alt)]) }
         if waiting > 0 { rows.append([HintItem("\(k(v.next)) next", .next), HintItem("\(k(v.prev)) prev", .previous), HintItem("\(waiting) more")]) }
@@ -379,6 +390,8 @@ public struct ChordHints: Equatable, Sendable {
 
     /// A code as the hint row has room for it.
     static func short(_ code: String) -> String { code.count > 16 ? code.prefix(15) + "…" : code }
+    /// A link as the hint row names it: its host without www (never the path, which can carry a token).
+    static func site(_ url: URL) -> String { short(url.host().map { $0.hasPrefix("www.") ? String($0.dropFirst(4)) : $0 } ?? "link") }
 }
 
 /// A hint with an action: gold behind it while the pointer is on it, so it reads as a button.
