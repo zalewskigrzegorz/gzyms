@@ -2131,6 +2131,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         agents.onNotify = { [weak self] n in self?.post(n) }
         let dismiss: (String) -> Void = { [weak self] id in
             guard let self else { return }
+            // Logged: a banner its agent took back read like one that vanished on hover (12-06).
+            if notes.contains(id) { log("notify: \(id) withdrawn by its source") }
             notes.remove(id, now: ProcessInfo.processInfo.systemUptime)
             notesChanged()
         }
