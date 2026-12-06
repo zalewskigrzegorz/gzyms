@@ -257,7 +257,7 @@ final class IslandPanel: NSPanel {
         case .leftMouseDown, .rightMouseDown, .otherMouseDown: break
         case .leftMouseUp:
             if let a = litHint {
-                log("island: hint \(a) on \(shown?.id ?? "nothing")")
+                log("island: click on hint \(a) on \(shown?.id ?? "nothing")")
                 litHint = nil
                 onHint(a)
                 return
