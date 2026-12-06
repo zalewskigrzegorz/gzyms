@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import GzymsCore
 
@@ -110,4 +111,23 @@ private func rank(_ q: String) -> [String] { paletteRank(q, rows) { $0 } }
     let r = n.handle(.key(.space), now: 1)
     #expect(r.swallow && r.actions == [.palette, .exit])
     #expect(!n.on)
+}
+
+/// The banner on screen is in no list yet, and it is the one most likely to hold the code (Greg, 2026-12-06).
+@Test func paletteFindsTheBannerOnScreenAndTheLists() {
+    func note(_ id: String, at: Double, compact: Bool = false) -> GzymsNotification {
+        var n = GzymsNotification(id: id, app: nil, level: .info, title: id, subtitle: nil, body: nil, link: nil, altLink: nil, sound: nil,
+                                  at: Date(timeIntervalSince1970: at))
+        n.compact = compact
+        return n
+    }
+    var s = NotificationStore()
+    s.post(note("old", at: 1), now: 0)
+    s.dismiss(now: 0)
+    s.post(note("filed", at: 2), now: 0)
+    s.tick(now: 1000)  // runs out: into its list
+    s.post(note("shown", at: 3), now: 1000)
+    s.post(note("waiting", at: 4), now: 1000)
+    #expect(s.inboxes.values.joined().map(\.id) == ["filed"])
+    #expect(paletteNotes(s).map(\.id) == ["shown", "waiting", "filed"])
 }

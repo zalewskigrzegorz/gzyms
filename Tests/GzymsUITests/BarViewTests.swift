@@ -654,9 +654,21 @@ func paletteRowKeys(codes: [String], links: [String], key: String, shift: Bool, 
 
 @MainActor @Test func paletteNoteRowShowsItsKeys() {
     let s = PaletteState()
-    s.items = [PaletteItem(id: "note:1", title: "Your sign in code", kind: "Slack", alt: {}, codes: ["482913"],
-                           links: [URL(string: "https://www.example.com/login")!]) {}]
+    let n = GzymsNotification(id: "1", app: "com.tinyspeck.slackmacgap", level: .info, title: "Your sign in code", subtitle: nil,
+                              body: "482913 https://www.example.com/login", link: nil, altLink: nil, sound: nil, at: Date())
+    s.items = [PaletteItem(note: n, app: "Slack", alt: {}) {}]
     preview(PaletteView(state: s) { _ in }.themed(.mochaNeon), "palette-note")
+}
+
+/// The row a notification makes carries its code and link, and names the keys for them (Greg, 2026-12-06: nobody knew).
+@Test func paletteRowFromANotificationNamesItsKeys() {
+    let n = GzymsNotification(id: "1", app: nil, level: .info, title: "Palette test", subtitle: nil,
+                              body: "code 482913 https://example.org/login", link: nil, altLink: nil, sound: nil, at: Date())
+    let item = PaletteItem(note: n, app: "Notification", alt: nil) {}
+    #expect(item.codes == ["482913"])
+    #expect(item.links == [URL(string: "https://example.org/login")!])
+    #expect(item.hints == ["⌘Y copy 482913", "⌘⇧O open example.org"])
+    #expect(PaletteItem(id: "x", title: "Plain", kind: "Action") {}.hints.isEmpty)
 }
 
 @Test func hintRowsCarryTheirActions() {

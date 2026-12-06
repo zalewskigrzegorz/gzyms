@@ -23,6 +23,18 @@ public struct PaletteItem: Identifiable {
         self.id = id; self.title = title; self.kind = kind; self.words = words; self.tier = tier; self.alt = alt; self.run = run
         self.codes = codes; self.links = links
     }
+
+    /// A notification's row: found by its app, title and text. Enter opens it like a click, ⌘Enter takes its second action.
+    public init(note n: GzymsNotification, app: String, alt: (() -> Void)?, run: @escaping () -> Void) {
+        self.init(id: "note:\(n.id)", title: n.title, kind: app, words: [app, n.subtitle, n.body].compactMap { $0 }.joined(separator: " "),
+                  tier: 2, alt: alt, codes: BannerCode.codes(n), links: BannerLink.links(n), run: run)
+    }
+
+    /// What the keys do on this row, shown while it is selected.
+    public var hints: [String] {
+        (alt == nil ? [] : ["⌘↩ second action"]) + codes.prefix(1).map { "⌘Y copy \(ChordHints.short($0))" }
+            + links.prefix(1).map { "⌘⇧O open \(ChordHints.site($0))" }
+    }
 }
 
 extension SettingsTab {
@@ -117,14 +129,8 @@ public struct PaletteView: View {
                             Text(item.title).font(.system(size: 13, weight: i == state.selected ? .semibold : .regular))
                                 .lineLimit(1).truncationMode(.tail)
                             Spacer(minLength: 12)
-                            if i == state.selected, item.alt != nil {
-                                Text("⌘↩ second action").font(.system(size: 11)).foregroundStyle(theme[\.overlay]).fixedSize()
-                            }
-                            if i == state.selected, let code = item.codes.first {
-                                Text("⌘Y copy \(ChordHints.short(code))").font(.system(size: 11)).foregroundStyle(theme[\.overlay]).fixedSize()
-                            }
-                            if i == state.selected, let link = item.links.first {
-                                Text("⌘⇧O open \(ChordHints.site(link))").font(.system(size: 11)).foregroundStyle(theme[\.overlay]).fixedSize()
+                            if i == state.selected {
+                                ForEach(item.hints, id: \.self) { Text($0).font(.system(size: 11)).foregroundStyle(theme[\.overlay]).fixedSize() }
                             }
                             Text(item.kind).font(.system(size: 11)).foregroundStyle(theme[\.overlay]).fixedSize()
                         }

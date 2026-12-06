@@ -1846,11 +1846,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // A notification is found by its app, title and text; Enter opens it like a click, ⌘Enter takes its second action,
         // ⌘Y copies its code and ⌘⇧O opens its link (the banner's y and ⇧O, with ⌘ since the field takes plain letters).
-        for n in notes.inboxes.values.joined().sorted(by: { $0.at > $1.at }) {
+        // The banner on screen counts too: it is the one most likely to hold the code (Greg, 2026-12-06).
+        for n in paletteNotes(notes) {
             let app = n.app.map { names[$0] ?? seenApp($0)?.name ?? $0 } ?? "Notification"
             let alt: (() -> Void)? = n.altLink == nil ? nil : { [weak self] in self?.open(n.id, alt: true) }
-            items.append(PaletteItem(id: "note:\(n.id)", title: n.title, kind: app, words: [app, n.subtitle, n.body].compactMap { $0 }.joined(separator: " "),
-                                     tier: 2, alt: alt, codes: BannerCode.codes(n), links: BannerLink.links(n)) { [weak self] in self?.open(n.id) })
+            items.append(PaletteItem(note: n, app: app, alt: alt) { [weak self] in self?.open(n.id) })
         }
         let openedAt = Date(), marks = model.config.marks
         palette.show(items: items, extra: { [weak self] q in
