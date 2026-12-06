@@ -52,3 +52,31 @@ public enum BannerCode {
         return found
     }
 }
+
+/// What shift and the open letter (⇧O) opens from a banner: its http(s) links, title, subtitle and body read as one text,
+/// in text order, at most `BannerCode.max`, no repeats. A link ends at a space, a quote, `<`, `>` or `|` (Slack's
+/// `<url|label>`). `. , ; : ! ?` and a closing bracket without its opening one at the end belong to the sentence.
+public enum BannerLink {
+    private static let pattern = try! NSRegularExpression(pattern: "https?://[^\\s<>|\"'`“”‘’„]+", options: .caseInsensitive)
+    private static let pairs: [Character: Character] = [")": "(", "]": "[", "}": "{"]
+
+    public static func links(_ n: GzymsNotification) -> [URL] {
+        links(in: [n.title, n.subtitle, n.body].compactMap { $0 }.joined(separator: "\n"))
+    }
+
+    public static func links(in text: String) -> [URL] {
+        var found: [URL] = []
+        for m in pattern.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+            guard let r = Range(m.range, in: text) else { continue }
+            var s = text[r]
+            while let last = s.last,
+                  ".,;:!?".contains(last) || pairs[last].map({ open in s.filter { $0 == last }.count > s.filter { $0 == open }.count }) == true {
+                s.removeLast()
+            }
+            guard let url = URL(string: String(s), encodingInvalidCharacters: true), url.host()?.isEmpty == false, !found.contains(url) else { continue }
+            found.append(url)
+            if found.count == BannerCode.max { break }
+        }
+        return found
+    }
+}

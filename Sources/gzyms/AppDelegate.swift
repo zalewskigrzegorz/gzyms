@@ -919,6 +919,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .next: stepBanner(1)
         case .previous: stepBanner(-1)
         case .copy(let i): copyCode(i)
+        case .link(let i): openLink(i)
         case .snooze(let minutes):
             guard let b = notes.banner else { return }
             if b.meetingStart != nil, let m = meetings.first(where: { "meeting-\($0.id)" == b.id }) {
@@ -975,6 +976,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSPasteboard.general.setString(codes[i], forType: .string)
         logNote(b, "copied code")
         flashNote(b, "Copied")
+    }
+
+    /// ⇧O on the banner: the link opens in the default browser, the banner stays. Never logged, only that it happened.
+    private func openLink(_ i: Int) {
+        guard let b = notes.banner else { return }
+        let links = BannerLink.links(b)
+        guard links.indices.contains(i) else { return }
+        NSWorkspace.shared.open(links[i])
+        logNote(b, "opened link")
+        flashNote(b, "Opened")
     }
 
     /// `gzyms notifications clear` and the palette's Clear all notifications: every list and the missed ones.
@@ -1067,6 +1078,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The tap decides on its own thread, from these two values.
         chords.bannerUp = notes.banner != nil
         chords.codes = notes.banner.map { BannerCode.codes($0).count } ?? 0
+        chords.links = notes.banner.map { BannerLink.links($0).count } ?? 0
         chords.queued = notes.waiting > 0
         syncPause()  // a banner that comes while the leader is active stands still from the start
         // Heard when it enters the stack, on screen or waiting, whatever let it in. An armageddon plays its own.
@@ -1832,12 +1844,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             items.append(PaletteItem(id: "row:\(r.plugin)/\(r.id)", title: r.title, kind: kind, words: r.words, tier: 2,
                                      alt: alt) { [weak self] in self?.model.onPluginEvent(r.plugin, .click, r.id) })
         }
-        // A notification is found by its app, title and text; Enter opens it like a click, ⌘Enter takes its second action.
+        // A notification is found by its app, title and text; Enter opens it like a click, ⌘Enter takes its second action,
+        // ⌘Y copies its code and ⌘⇧O opens its link (the banner's y and ⇧O, with ⌘ since the field takes plain letters).
         for n in notes.inboxes.values.joined().sorted(by: { $0.at > $1.at }) {
             let app = n.app.map { names[$0] ?? seenApp($0)?.name ?? $0 } ?? "Notification"
             let alt: (() -> Void)? = n.altLink == nil ? nil : { [weak self] in self?.open(n.id, alt: true) }
             items.append(PaletteItem(id: "note:\(n.id)", title: n.title, kind: app, words: [app, n.subtitle, n.body].compactMap { $0 }.joined(separator: " "),
-                                     tier: 2, alt: alt) { [weak self] in self?.open(n.id) })
+                                     tier: 2, alt: alt, codes: BannerCode.codes(n), links: BannerLink.links(n)) { [weak self] in self?.open(n.id) })
         }
         let openedAt = Date(), marks = model.config.marks
         palette.show(items: items, extra: { [weak self] q in

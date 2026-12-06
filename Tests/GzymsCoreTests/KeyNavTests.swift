@@ -522,6 +522,50 @@ func copySettlesOnTheCodeTheYsPointAt(codes: Int, ys: Int, index: Int) {
     }
 }
 
+// MARK: - Open a link (⇧O)
+
+/// ⇧O, ⇧O⇧O over a banner with `links` links, settled by the pause: which link.
+@Test(arguments: [(1, 1, 0), (2, 2, 1), (2, 3, 0)])
+func linkSettlesOnTheLinkTheShiftedOsPointAt(links: Int, os: Int, index: Int) {
+    var n = onWithBanner()
+    play(&n, [.links(links)] + Array(repeating: .key(.letter("O")), count: os), from: 5)
+    #expect(n.linkPreview == index)
+    #expect(n.handle(.tick, now: 20).actions == [.banner(.link(index)), .exit])
+    #expect(!n.on && n.linkPreview == nil)
+}
+
+/// Without a link ⇧O is o, as before. A shifted hint letter is the letter.
+@Test func shiftedLettersWithoutALinkAreTheLetter() {
+    var n = onWithBanner()
+    #expect(n.handle(.key(.letter("O")), now: 5).actions == [.banner(.open), .exit])
+    var m = onWithBanner()
+    play(&m, [.links(1)], from: 5)
+    #expect(m.handle(.key(.letter("X")), now: 6).actions == [.banner(.dismiss), .exit])
+    #expect(NavKey(keyCode: 31, modified: false, shift: true) == .letter("O"))
+    #expect(NavKey(keyCode: 31, modified: false) == .letter("o"))
+    #expect(NavKey(keyCode: 18, modified: false, shift: true) == .letter("1"))
+}
+
+@Test func linkByHeldModifierHoverAndCancel() {
+    var m = KeyNav(modifierLeader: true)
+    play(&m, [.banner(up: true), .links(2), .leaderDown(three), .key(.letter("O")), .key(.letter("O"))])
+    #expect(m.handle(.leaderUp, now: 9).actions == [.banner(.link(1))])
+
+    var h = KeyNav()
+    play(&h, [.banner(up: true), .links(1), .hover(true)])
+    #expect(h.handle(.key(.letter("O")), now: 5).swallow)
+    #expect(h.handle(.tick, now: 5.8).actions == [.banner(.link(0))])
+
+    for cancel in [NavEvent.key(.esc), .banner(up: false), .links(1), .key(.letter("y"))] {
+        var n = onWithBanner()
+        play(&n, [.links(2), .codes(1), .key(.letter("O")), cancel], from: 5)
+        #expect(n.linkPreview == nil, "\(cancel)")
+    }
+    var o = KeyNav(verbs: Verbs(open: "e"))
+    play(&o, [.on(three), .banner(up: true), .links(1), .key(.letter("E"))], from: 5)
+    #expect(o.linkPreview == 0, "the open letter moved: ⇧E opens the link")
+}
+
 @Test func copyLetterIsNeverAHint() {
     #expect(!KeyNav.hintChars("bcy", verbs: Verbs()).contains("y"))
     #expect(KeyNav.hintChars("bcy", verbs: Verbs(copy: "c")) == "by")

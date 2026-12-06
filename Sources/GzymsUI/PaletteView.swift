@@ -15,8 +15,13 @@ public struct PaletteItem: Identifiable {
     public let alt: (() -> Void)?
     /// On an equal score the lower one goes first: 0 Settings tabs and actions, 1 the rest of Gzyms, 2 plugin rows and notifications.
     public let tier: Int
-    public init(id: String, title: String, kind: String, words: String = "", tier: Int = 1, alt: (() -> Void)? = nil, run: @escaping () -> Void) {
+    /// A notification's codes and links (`BannerCode`, `BannerLink`): ⌘Y copies the first code, ⌘⇧O opens the first link.
+    public let codes: [String]
+    public let links: [URL]
+    public init(id: String, title: String, kind: String, words: String = "", tier: Int = 1, alt: (() -> Void)? = nil,
+                codes: [String] = [], links: [URL] = [], run: @escaping () -> Void) {
         self.id = id; self.title = title; self.kind = kind; self.words = words; self.tier = tier; self.alt = alt; self.run = run
+        self.codes = codes; self.links = links
     }
 }
 
@@ -67,7 +72,20 @@ public final class PaletteState {
     }
     public var current: PaletteItem? { let s = shown; return s.indices.contains(selected) ? s[selected] : nil }
     public func move(_ by: Int) { selected = min(max(selected + by, 0), max(shown.count - 1, 0)) }
+
+    /// ⌘ and a key on the selected row: Y copies its code, ⇧O opens its link; nil = the row has none, the key does nothing.
+    /// shortcut: always the first code or link, the hint names it; cycle like the banner's yy if a second one is ever missed.
+    public func keyAction(_ key: String, shift: Bool) -> PaletteKeyAction? {
+        guard let c = current else { return nil }
+        switch (key.lowercased(), shift) {
+        case ("y", false): return c.codes.first.map(PaletteKeyAction.copy)
+        case ("o", true): return c.links.first.map(PaletteKeyAction.link)
+        default: return nil
+        }
+    }
 }
+
+public enum PaletteKeyAction: Equatable, Sendable { case copy(String), link(URL) }
 
 /// The command palette (leader, then space): a field and the rows that fit. The panel takes the arrows, Enter and Esc.
 public struct PaletteView: View {
@@ -101,6 +119,12 @@ public struct PaletteView: View {
                             Spacer(minLength: 12)
                             if i == state.selected, item.alt != nil {
                                 Text("⌘↩ second action").font(.system(size: 11)).foregroundStyle(theme[\.overlay]).fixedSize()
+                            }
+                            if i == state.selected, let code = item.codes.first {
+                                Text("⌘Y copy \(ChordHints.short(code))").font(.system(size: 11)).foregroundStyle(theme[\.overlay]).fixedSize()
+                            }
+                            if i == state.selected, let link = item.links.first {
+                                Text("⌘⇧O open \(ChordHints.site(link))").font(.system(size: 11)).foregroundStyle(theme[\.overlay]).fixedSize()
                             }
                             Text(item.kind).font(.system(size: 11)).foregroundStyle(theme[\.overlay]).fixedSize()
                         }

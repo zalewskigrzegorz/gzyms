@@ -138,6 +138,8 @@ private func rgba(_ rep: NSBitmapImageRep) -> [UInt8] {
             "banner-hints")
     preview(BannerView(n: banner(.info, body: "All 112 tests green."), icon: nil, remaining: 4, total: 6, hints: ChordHints(snoozeMinutes: 10)),
             "banner-hints-snooze")
+    preview(BannerView(n: banner(.info, body: "Code 482913, see https://example.com/pull/1 or https://www.github.com/a"), icon: nil, remaining: 4, total: 6,
+                       hints: ChordHints(snoozeMinutes: nil)), "banner-hints-link")
     var named = banner(.info, body: "Agent 3 waits for you.")
     named.altLink = "https://example.com"
     named.altLabel = "Open in agent"
@@ -632,6 +634,31 @@ private func rgba(_ rep: NSBitmapImageRep) -> [UInt8] {
     preview(PaletteView(state: s) { _ in }.themed(.mochaNeon), "palette-empty")
 }
 
+/// A notification found in the palette: ⌘Y copies its first code, ⌘⇧O opens its first link; a row without one does nothing.
+@MainActor @Test(arguments: [
+    ([String](), [String](), "y", false, nil as PaletteKeyAction?),
+    (["482913", "#12"], [], "y", false, .copy("482913")),
+    (["482913"], [], "Y", true, nil),
+    ([], ["https://example.com/a", "https://b.org"], "O", true, .link(URL(string: "https://example.com/a")!)),
+    ([], ["https://example.com/a"], "o", false, nil),
+    (["482913"], ["https://example.com/a"], "x", false, nil),
+    ([], [], "O", true, nil),
+] as [([String], [String], String, Bool, PaletteKeyAction?)])
+func paletteRowKeys(codes: [String], links: [String], key: String, shift: Bool, action: PaletteKeyAction?) {
+    let s = PaletteState()
+    s.items = [PaletteItem(id: "note:1", title: "Sign in", kind: "Slack", codes: codes, links: links.compactMap(URL.init(string:))) {}]
+    #expect(s.keyAction(key, shift: shift) == action)
+    s.query = "zzz"
+    #expect(s.keyAction(key, shift: shift) == nil, "no row selected")
+}
+
+@MainActor @Test func paletteNoteRowShowsItsKeys() {
+    let s = PaletteState()
+    s.items = [PaletteItem(id: "note:1", title: "Your sign in code", kind: "Slack", alt: {}, codes: ["482913"],
+                           links: [URL(string: "https://www.example.com/login")!]) {}]
+    preview(PaletteView(state: s) { _ in }.themed(.mochaNeon), "palette-note")
+}
+
 @Test func hintRowsCarryTheirActions() {
     let rows = ChordHints(snoozeMinutes: nil, hold: "⌃").rows(alt: "Open in agent", waiting: 2)
     #expect(rows.map { $0.map(\.text) } == [["⌃O open", "⌃X dismiss", "⌃Z snooze"], ["⌃A Open in agent"], ["⌃N next", "⌃P prev", "2 more"]])
@@ -653,6 +680,23 @@ private func rgba(_ rep: NSBitmapImageRep) -> [UInt8] {
 func hintRowsOfferTheCode(hold: String?, pending: Int?, codes: [String], extra: [[String]]) {
     let rows = ChordHints(snoozeMinutes: nil, copyIndex: pending, hold: hold).rows(alt: nil, codes: codes).map { $0.map(\.text) }
     if pending != nil { #expect(rows == extra) } else { #expect(Array(rows.dropFirst()) == extra) }
+}
+
+/// The link row: only with a link, one or several, held or not, and while a ⇧O waits. The host only, never the path.
+@Test(arguments: [
+    (nil as String?, nil as Int?, [String](), [[String]]()),
+    (nil, nil, ["https://www.example.com/a?token=x"], [["O open example.com"]]),
+    (nil, nil, ["https://a.com/1", "https://b.org/2"], [["O open a.com", "OO next link"]]),
+    ("⌃", nil, ["https://a.com/1"], [["⌃⇧O open a.com"]]),
+    (nil, 1, ["https://a.com/1", "https://b.org/2"], [["open 2/2: b.org · O for next"]]),
+    (nil, 0, ["https://a.com/1"], [["open 1/1: a.com"]]),
+] as [(String?, Int?, [String], [[String]])])
+func hintRowsOfferTheLink(hold: String?, pending: Int?, links: [String], extra: [[String]]) {
+    let urls = links.compactMap(URL.init(string:))
+    let all = ChordHints(snoozeMinutes: nil, linkIndex: pending, hold: hold).rows(alt: nil, links: urls)
+    let rows = all.map { $0.map(\.text) }
+    if pending != nil { #expect(rows == extra) } else { #expect(Array(rows.dropFirst()) == extra) }
+    if pending == nil, !urls.isEmpty { #expect(all.last?.first?.action == .link(0)) }
 }
 
 @Test func countSourceSaysWhoseNumberItIs() {

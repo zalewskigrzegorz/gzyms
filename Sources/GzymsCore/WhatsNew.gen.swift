@@ -158,4 +158,13 @@ The notes Gzyms shows once after an update to this version. Only the "- " lines 
 - A banner with a code in it (a 2FA code, text in quotes or backticks, a number, a PR number) shows `y copy` in its hints. Y copies it, Y again picks the next one.
 
 """##,
+    "0.5.0": ##"""
+# 0.5.0
+
+The notes Gzyms shows once after an update to this version. Only the "- " lines are shown.
+
+- A banner with a link in it shows `O open <site>` in its hints. Shift+O opens it in your browser, again picks the next one.
+- Notifications found in the command palette: ⌘Y copies their code, ⌘⇧O opens their link.
+
+"""##,
 ]
