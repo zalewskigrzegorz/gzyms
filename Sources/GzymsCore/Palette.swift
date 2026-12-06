@@ -73,6 +73,14 @@ public func paletteWhen(start: Double, now: Double) -> String {
     return d == 0 ? "now" : d > 0 ? "in \(paletteSpan(d))" : "\(paletteSpan(-d)) ago"
 }
 
+/// The notifications the palette finds: the banner on screen and the waiting ones first (they are in no list yet), then the
+/// missed list and the app lists, newest first. A pending icon and a meeting (it has its own row) are left out.
+public func paletteNotes(_ s: NotificationStore) -> [GzymsNotification] {
+    var seen = Set<String>()
+    let live = s.stacked.filter { !$0.compact && $0.meetingStart == nil }
+    return (live + (s.missed + s.inboxes.values.joined()).sorted { $0.at > $1.at }).filter { seen.insert($0.id).inserted }
+}
+
 /// A row of a plugin's popup the palette can run: one with an id that is not a separator or a block
 /// (headline, chart, stats). The agents pill is left out, its agents get their own rows.
 public struct PalettePluginRow: Equatable, Sendable {
