@@ -10,3 +10,16 @@ import Testing
     s.prune { $0 != "/c" }
     #expect(s.paths == ["/a"])
 }
+
+@Test func shelfCommandReadsAddListClear() {
+    let here: Set = ["/work/a.pdf", "/tmp/b.png", "/work/dir"]
+    let read = { ShelfRequest($0, cwd: "/work", exists: here.contains) }
+    #expect(read(["add", "a.pdf", "/tmp/b.png", "./dir/"]) == .add(["/work/a.pdf", "/tmp/b.png", "/work/dir"]))
+    #expect(read(["add", "../work/a.pdf"]) == .add(["/work/a.pdf"]))
+    #expect(read(["add", "a.pdf", "nope.txt"]) == .problem("no file at /work/nope.txt"))
+    #expect(read(["list"]) == .list)
+    #expect(read(["clear"]) == .clear)
+    for bad in [[], ["add"], ["list", "x"], ["clear", "x"], ["put", "a.pdf"]] {
+        #expect(read(bad) == .problem("usage: gzyms shelf add <path…> | list | clear"), "\(bad)")
+    }
+}

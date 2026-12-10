@@ -1,9 +1,10 @@
 {
-  "count": 112,
-  "updated": "2026-12-06",
+  "count": 113,
+  "updated": "2026-12-10",
   "features": [
     "gzyms notify command",
     "gzyms notifications command (list, dismiss, clear, JSON)",
+    "gzyms shelf command (add, list, clear): hand a file over on the bar",
     "gzyms set and unset commands",
     "gzyms theme command",
     "gzyms settings command (open on a tab)",

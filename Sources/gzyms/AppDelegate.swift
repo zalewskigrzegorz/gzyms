@@ -261,20 +261,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private static var shelfFile: URL { VitalsWriter.url.deletingLastPathComponent().appendingPathComponent("shelf.json") }
-
-    private func changeShelf(_ change: ShelfChange) {
+    private func changeShelf(_ change: ShelfChange, cli: Bool = false) {
         var s = Shelf(paths: model.shelf.map(\.path))
         let why: String
         switch change {
-        case .add(let urls): s.add(urls.map(\.path)); why = "\(urls.count) dropped"
-        case .remove(let urls): s.remove(urls.map(\.path)); why = "\(urls.count) taken off"
+        case .add(let urls): s.add(urls.map(\.path)); why = "\(urls.count) \(cli ? "added from the CLI" : "dropped")"
+        case .remove(let urls): s.remove(urls.map(\.path)); why = "\(urls.count) taken off\(cli ? " from the CLI" : "")"
         }
         let before = s.paths.count
         s.prune { FileManager.default.fileExists(atPath: $0) }
         guard s.paths != model.shelf.map(\.path) else { return }
         model.shelf = s.paths.map { URL(fileURLWithPath: $0) }
-        try? JSONEncoder().encode(s.paths).write(to: Self.shelfFile, options: .atomic)
+        try? JSONEncoder().encode(s.paths).write(to: ShelfCommand.file, options: .atomic)
         log("shelf: \(s.paths.count) file(s), \(why)\(before > s.paths.count ? ", \(before - s.paths.count) gone from disk" : "")")
     }
 
@@ -302,13 +300,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         caffeine.restore()  // a caffeinate from before this restart keeps going, and the pill shows it again
         model.onShelf = { [weak self] in self?.changeShelf($0) }
         // What was on the shelf before this restart, minus files gone since.
-        let saved = (try? Data(contentsOf: Self.shelfFile)).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
+        let saved = (try? Data(contentsOf: ShelfCommand.file)).flatMap { try? JSONDecoder().decode([String].self, from: $0) } ?? []
         model.shelf = saved.map { URL(fileURLWithPath: $0) }
         changeShelf(.remove([]))
         dropZone.enabled = { [weak self] in self?.model.config.hiddenWidgets.contains(.shelf) == false }
         dropZone.theme = { [weak self] in self?.model.config.theme ?? .mochaNeon }
         dropZone.animate = { [weak self] in self?.model.animate ?? false }
         dropZone.onDrop = { [weak self] in self?.changeShelf(.add($0)) }
+        // `gzyms shelf add` (a JSON list of paths) and `clear`. Paths never go to the log.
+        shelfObserver = DistributedNotificationCenter.default().addObserver(forName: shelfName, object: nil, queue: .main) { note in
+            let arg = note.object as? String
+            MainActor.assumeIsolated { [weak self] in
+                guard let self, let arg else { return }
+                if arg == "clear" {
+                    changeShelf(.remove(model.shelf), cli: true)
+                } else if let paths = try? JSONDecoder().decode([String].self, from: Data(arg.utf8)) {
+                    changeShelf(.add(paths.map { URL(fileURLWithPath: $0) }), cli: true)
+                }
+            }
+        }
         dropZone.start()
         micMeter.onLevel = { [weak self] in self?.model.micLevel = $0 }
         model.onMicPopup = { [weak self] open in open ? self?.micMeter.start() : self?.micMeter.stop() }
@@ -374,6 +384,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private var dndObserver: NSObjectProtocol?
     private var notesCLIObserver: NSObjectProtocol?
+    private var shelfObserver: NSObjectProtocol?
     private var dndTimer: Timer?
 
     /// From the moon pill, `gzyms dnd` or a macOS Focus (`byFocus`); nil turns it off.
