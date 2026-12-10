@@ -9,7 +9,7 @@ Gzyms is a status bar for macOS. It has a bar at the top of the screen, an islan
 
 ## Pick the simplest way
 
-1. **The CLI.** Notifications, settings and themes need no code: `gzyms notify`, `gzyms set`, `gzyms theme`. Try this first.
+1. **The CLI.** Notifications, files to hand over, settings and themes need no code: `gzyms notify`, `gzyms shelf`, `gzyms set`, `gzyms theme`. Try this first.
 2. **A plugin.** Only when the CLI cannot do it: something that stays on the bar, reacts to a click, or runs in a loop. Start with `gzyms plugin new <name>` and read `gzyms skill plugins`.
 3. **A feature request.** Only when neither the CLI nor a plugin can do it. Never send it yourself. Write it for the user to send to the author of Gzyms: what is missing, what you tried with the CLI and with a plugin, and why that fell short. It goes to [Discussions](https://github.com/zalewskigrzegorz/gzyms/discussions): Ideas for a feature, Problems for a bug, never an issue.
 
@@ -52,6 +52,18 @@ gzyms notifications clear      # empties every list and the missed list; banners
 ```
 
 Each row has `id`, `source` (an app's bundle id, `plugin:<folder>`, `meeting`, or `bell` for one with no app), `level`, `title`, `subtitle`, `body`, `at`, `place` and `position`. `place` is `stack` (position 1 is on screen, the rest wait in the stack), `waiting` (no room in the stack yet, in the order they come up), `list` (in its app's list), `missed` (came while the Mac was locked, asleep, in Do Not Disturb or sharing, see below) or `snoozed` (`back` says when it returns). `heard` says whether its sound played. `dnd` is set while Do Not Disturb is on. The small app-icon island that shows before a text arrives is never listed. The text is the user's private data: do not quote it outside the conversation, and dismiss or clear only when they ask. `gzyms hud` shows the same stack and waiting line on its Queues tab.
+
+## Handing a file over: gzyms shelf
+
+When the user needs a file you made (a report, a picture, an export to send), put it on the shelf instead of writing its path or opening Finder. They drag it from the bar into a chat, a mail or Finder.
+
+```sh
+gzyms shelf add report.pdf ~/Downloads/chart.png   # prints each absolute path
+gzyms shelf list                                    # what lies there, one path per line
+gzyms shelf clear                                   # takes every file off, the files stay on disk
+```
+
+The shelf keeps the file where it is, nothing is copied. A file moved or deleted later drops off the shelf, so do not hand over files from a folder you clean up afterwards. A path that does not exist adds nothing and exits 1. `add` and `clear` need Gzyms running and the shelf on (`gzyms unset widgets.shelf` turns it on). `list` works with the bar off.
 
 ## Asking the running bar: gzyms debug
 
@@ -318,7 +330,7 @@ A line for `~/Library/Logs/Gzyms/gzyms.log`, written as `plugin <name>: …`. Us
     "SKILL": ##"""
 ---
 name: gzyms
-description: Use and extend Gzyms, the macOS status bar, from the terminal. Use when the user wants a notification on the bar's island, a Gzyms setting or theme changed, or something new on the bar. Try the CLI first (gzyms notify, set, theme), write a plugin only when the CLI cannot do it, and prepare a feature request for the user only when neither can.
+description: Use and extend Gzyms, the macOS status bar, from the terminal. Use when the user wants a notification on the bar's island, a file handed over on the shelf, a Gzyms setting or theme changed, or something new on the bar. Try the CLI first (gzyms notify, shelf, set, theme), write a plugin only when the CLI cannot do it, and prepare a feature request for the user only when neither can.
 ---
 
 # Gzyms

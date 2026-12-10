@@ -23,6 +23,7 @@ public let cliTable: [CLICommand] = [
     .init(name: "workspaces", usage: "refresh", summary: "Read AeroSpace's workspaces now. For its exec-on-workspace-change.", words: ["refresh"]),
     .init(name: "notifications", usage: "[--json] | dismiss <id> | clear", summary: "List the notifications Gzyms holds, dismiss one or clear the lists.",
           words: ["--json", "dismiss", "clear"]),
+    .init(name: "shelf", usage: "add <path…> | list | clear", summary: "Put files on the shelf, list them or clear it.", words: ["add", "list", "clear"]),
     .init(name: "debug", usage: "[notifications|keys|cpu] [--json]", summary: "Ask the running Gzyms what it sees: notification setup, keys, what costs CPU.",
           words: ["--json"] + debugTopics),
     .init(name: "hud", usage: "", summary: "Open the usage HUD, a second call closes it.", words: []),
