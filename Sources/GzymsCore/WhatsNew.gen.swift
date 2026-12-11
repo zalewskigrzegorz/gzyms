@@ -168,4 +168,13 @@ The notes Gzyms shows once after an update to this version. Only the "- " lines 
 - Y no longer takes digits from inside a link as a code. A PR number in a URL is part of the link, Shift+O opens it.
 
 """##,
+    "0.6.0": ##"""
+# 0.6.0
+
+The notes Gzyms shows once after an update to this version. Only the "- " lines are shown.
+
+- `gzyms shelf add <file>` puts a file on the shelf from the terminal, so an agent can hand you a report or a picture and you drag it out. `list` shows what lies there, `clear` takes it all off.
+- Hitting Stop on Finder's "replace?" dialog no longer takes the file off the shelf. Only a file that really moved leaves it.
+
+"""##,
 ]
