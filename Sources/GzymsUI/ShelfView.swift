@@ -30,7 +30,7 @@ public struct ShelfView: View {
         .overlay {
             FileDrag(urls: files, tip: files.isEmpty ? "Drop files here" : "Click to see them. Drag to take them all out.") {
                 popups.binding("widget:shelf").wrappedValue.toggle()
-            } onDropped: { onChange(.remove(files)) }
+            } onDropped: { dropped(files, $0, onChange) }
         }
         // Files moved or deleted outside the shelf leave it now, not when someone tries to drag them.
         .onChange(of: popups.open == "widget:shelf") { _, on in
@@ -65,7 +65,7 @@ public struct ShelfPopup: View {
                     // The row minus the ×: a click shows the file in Finder, a drag takes it out.
                     FileDrag(urls: [url], tip: url.path) {
                         NSWorkspace.shared.activateFileViewerSelecting([url])
-                    } onDropped: { onChange(.remove([url])) }
+                    } onDropped: { dropped([url], $0, onChange) }
                         .padding(.trailing, 24)
                 }
                 .navRow(i, choose: { NSWorkspace.shared.activateFileViewerSelecting([url]) }, remove: { onChange(.remove([url])) })
@@ -110,12 +110,21 @@ public struct ShelfDropZoneView: View {
     }
 }
 
+/// Takes off the shelf what a drag out took away. Finder moves after the drag ends, so a move is checked a moment later.
+@MainActor
+private func dropped(_ urls: [URL], _ op: NSDragOperation, _ onChange: @escaping (ShelfChange) -> Void) {
+    let take = { onChange(.remove(Shelf.takenOff(urls.map(\.path), move: op == .move) { FileManager.default.fileExists(atPath: $0) }
+        .map { URL(fileURLWithPath: $0) })) }
+    // shortcut: one look after 2 s. A slower move (another disk) leaves the shelf when its popup opens.
+    if op == .move { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { take() } } else { take() }
+}
+
 /// Files dragged out with AppKit: SwiftUI's own drag never says whether, or how, the drop happened.
 struct FileDrag: NSViewRepresentable {
     let urls: [URL]
     let tip: String
     let onClick: () -> Void
-    let onDropped: () -> Void
+    let onDropped: (NSDragOperation) -> Void
 
     func makeNSView(context: Context) -> Source { Source() }
     func updateNSView(_ v: Source, context: Context) {
@@ -125,7 +134,7 @@ struct FileDrag: NSViewRepresentable {
     final class Source: NSView, NSDraggingSource {
         var urls: [URL] = []
         var onClick = {}
-        var onDropped = {}
+        var onDropped: (NSDragOperation) -> Void = { _ in }
         private var down: NSPoint?
 
         // The bar never becomes the active app: the first click has to count.
@@ -155,7 +164,7 @@ struct FileDrag: NSViewRepresentable {
         }
 
         func draggingSession(_ session: NSDraggingSession, endedAt point: NSPoint, operation: NSDragOperation) {
-            if !operation.isEmpty { onDropped() }
+            if !operation.isEmpty { onDropped(operation) }
         }
     }
 }
