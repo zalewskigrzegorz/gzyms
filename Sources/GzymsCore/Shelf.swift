@@ -16,6 +16,12 @@ public struct Shelf: Equatable, Sendable {
 
     public mutating func remove(_ gone: [String]) { paths.removeAll(where: Set(gone).contains) }
 
+    /// What leaves the shelf after a drag out: all of it for a copy, only what left its place for a move. A move that
+    /// Finder stopped or failed leaves the file where it was, so it stays.
+    public static func takenOff(_ paths: [String], move: Bool, exists: (String) -> Bool) -> [String] {
+        move ? paths.filter { !exists($0) } : paths
+    }
+
     /// Drops what is no longer where it was: moved or deleted outside the shelf.
     public mutating func prune(exists: (String) -> Bool) { paths = paths.filter(exists) }
 }
