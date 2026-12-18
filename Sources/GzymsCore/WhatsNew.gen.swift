@@ -183,6 +183,7 @@ The notes Gzyms shows once after an update to this version. Only the "- " lines 
 The notes Gzyms shows once after an update to this version. Only the "- " lines are shown.
 
 - The GitHub PRs and GitHub builds popups no longer repeat their notifications as a list of events. The unread ones on top say what happened, the rows below show where each PR is now.
+- A check that failed and then passed on a re-run no longer shows as failed in GitHub PRs and GitHub builds. Only its newest run counts.
 
 """##,
 ]
