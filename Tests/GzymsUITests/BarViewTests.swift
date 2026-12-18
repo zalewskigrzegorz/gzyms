@@ -197,8 +197,6 @@ private func rgba(_ rep: NSBitmapImageRep) -> [UInt8] {
     preview(HStack { ShelfDropZoneView(topInset: 32) { _ in }.frame(width: 340, height: 128)
         ShelfDropZoneView(topInset: 0, over: true) { _ in }.frame(width: 340, height: 96) }, "shelf-drop-zone")
     preview(PluginMenuView(rows: [
-        PluginRow(id: "ev:1", text: "#1204  CI failed: e2e  fix(cart): keep the coupon when the basket is split in two", tag: ":xmark.circle: CI", color: "red", detail: "19:02"),
-        PluginRow(separator: true),
         PluginRow(id: "pr:1", text: "#1187  fix(login): show a clear error when the sign-in service is down", tag: "resolve", color: "sky", detail: ":bubble.left: comments"),
         PluginRow(id: "pr:2", text: "dotfiles#42  Move the shell prompt to a theme of its own", tag: "blocked", color: "lavender"),
     ]) { _, _ in }, "plugin-menu")
