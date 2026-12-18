@@ -90,8 +90,9 @@ done
 /// jq text for the PROG heredocs, where `$st` is the state.
 private let ghStat = "def stat($st): ([$ENV.GZYMS_OPT_EVERY // \"\" | tonumber?][0]) as $e | (if $e then {expect: $e} else {} end) + (if $st.err then {error: $st.err} else {} end);"
 
-/// The checks of one commit, as both queries ask for them.
-private let checksQuery = "contexts(first:30){nodes{__typename ... on CheckRun{name status conclusion detailsUrl} ... on StatusContext{context state targetUrl}}}"
+/// The checks of one commit, as both queries ask for them. The newest ones: a re-run adds contexts at the end, and a big repo
+/// has 100+ (the old first 30 never saw a required gate at #88). shortcut: more than 100 drops the oldest, page if that bites.
+private let checksQuery = "contexts(last:100){nodes{__typename ... on CheckRun{name status conclusion detailsUrl} ... on StatusContext{context state targetUrl}}}"
 
 /// jq: drops a pending status that waits for a person, not a machine (Redocly's "Visual review" stays PENDING until someone looks).
 /// shortcut: told apart by its name, review or approval; a real CI status with that name would stop counting as running.
@@ -184,7 +185,7 @@ let ghPRs = CatalogPlugin(
       exec cat >/dev/null
     fi
     ARGS=(-f "q=$query" -f 'query=query($q:String!){viewer{login} search(query:$q,type:ISSUE,first:25){nodes{... on PullRequest{
-      number title url isDraft mergeable reviewDecision headRefName headRepository{nameWithOwner} repository{nameWithOwner viewerPermission}
+      number title url isDraft mergeable mergeStateStatus reviewDecision headRefName headRepository{nameWithOwner} repository{nameWithOwner viewerPermission}
       latestReviews(first:10){nodes{state author{login}}}
       reviewThreads(last:100){nodes{isResolved comments(last:1){nodes{author{login __typename}}}}}
       comments(last:10){nodes{createdAt author{login __typename}}}
@@ -198,7 +199,9 @@ let ghPRs = CatalogPlugin(
     def foreign($me): (.author.login // "") as $l | (.author.__typename // "") != "Bot" and $l != $me and $l != "github-actions";
     \#(ciChecks)
     def pr($me):
-      (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // [] | ci) as $c
+      (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []) as $raw | ($raw | ci) as $c
+      # a status that waits for a person, while GitHub blocks the merge: required, so a review is missing and CI is not done
+      | (if .mergeStateStatus == "BLOCKED" then ($raw | length) - ($c | length) else 0 end) as $held
       # failed as gh-builds counts it, so a PR and its build never disagree
       | ([$c[] | select((.conclusion // "" | IN("FAILURE", "TIMED_OUT", "STARTUP_FAILURE")) or (.state // "" | IN("FAILURE", "ERROR")))] | length) as $failed
       | ([$c[] | select(((.status // "") != "" and .status != "COMPLETED") or (.state // "" | IN("PENDING", "EXPECTED")))] | length) as $pending
@@ -213,14 +216,17 @@ let ghPRs = CatalogPlugin(
       | ([$conv[] | select(foreign($me)) | .createdAt] | max // "") as $theirs
       | (if $failed > 0 then "fix CI"
          elif .mergeable == "CONFLICTING" then "conflict" elif .reviewDecision == "CHANGES_REQUESTED" then "changes req"
-         elif .reviewDecision == "REVIEW_REQUIRED" then "needs review" elif $expected > 0 and $e2e == 0 then "run e2e"
-         elif $pending > 0 then "CI…" elif .mergeable == "MERGEABLE" then "MERGE" else "blocked" end) as $a
+         elif .reviewDecision == "REVIEW_REQUIRED" or $held > 0 then "needs review" elif $expected > 0 and $e2e == 0 then "run e2e"
+         # mergeable only says there is no conflict, the merge state is GitHub's verdict on required checks and reviews
+         elif $pending > 0 then "CI…" elif .mergeStateStatus // "" | IN("CLEAN", "UNSTABLE", "HAS_HOOKS") then "MERGE"
+         # an open conversation alone also reads BLOCKED
+         elif .mergeStateStatus == "BLOCKED" and $unresolved > 0 then "resolve" else "blocked" end) as $a
       # GitHub blocks a merge on any open conversation, and on a repo where you cannot write
       | (if $a == "MERGE" and $unresolved > 0 then "resolve"
          elif $a == "MERGE" and (.repository.viewerPermission // "" | IN("ADMIN", "MAINTAIN", "WRITE") | not) then "blocked"
          else $a end) as $base
       # the CI on its own, shown on every row: the checks of the last commit
-      | (if $failed > 0 then "failed" elif $pending > 0 then "running" elif ($c | length) == 0 then "none"
+      | (if $failed > 0 then "failed" elif $pending + $held > 0 then "running" elif ($c | length) == 0 then "none"
          elif ($c | all((.conclusion // "" | IN("SUCCESS", "NEUTRAL", "SKIPPED", "CANCELLED")) or .state == "SUCCESS")) then "passed" else "done" end) as $ci
       | ([$c[] | select((.conclusion // "" | IN("FAILURE", "TIMED_OUT", "STARTUP_FAILURE")) or (.state // "" | IN("FAILURE", "ERROR"))) | .name // .context] | unique) as $fails
       | {key: "\(.repository.nameWithOwner)#\(.number)", repo: .repository.nameWithOwner, number, title, url, branch: .headRefName, fails: $fails,
