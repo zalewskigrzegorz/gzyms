@@ -48,9 +48,10 @@ private func runGH(_ name: String, values: [String: TOMLValue], answers: [String
     return (notes, pills, lines)
 }
 
-private func check(_ name: String, _ conclusion: String?, status: String = "COMPLETED", url: String = "") -> String {
+private func check(_ name: String, _ conclusion: String?, status: String = "COMPLETED", url: String = "", at: String? = nil) -> String {
     let c = conclusion.map { "\"\($0)\"" } ?? "null"
-    return "{\"__typename\":\"CheckRun\",\"name\":\"\(name)\",\"status\":\"\(status)\",\"conclusion\":\(c),\"detailsUrl\":\"\(url)\"}"
+    let s = at.map { "\"\($0)\"" } ?? "null"
+    return "{\"__typename\":\"CheckRun\",\"name\":\"\(name)\",\"status\":\"\(status)\",\"conclusion\":\(c),\"detailsUrl\":\"\(url)\",\"startedAt\":\(s)}"
 }
 
 private func pr(_ n: Int, repo: String = "o/r", head: String? = nil, draft: Bool = false, mergeable: String = "MERGEABLE", mergeState: String = "CLEAN", review: String? = nil,
@@ -512,4 +513,34 @@ private func cacheDir() throws -> URL {
 
     let none = try runGH("star-watcher", values: [:], answers: [], env: ["XDG_CACHE_HOME": cache.path])
     #expect(none.pills.map(\.text) == ["set a repo"])
+}
+
+/// A check run again under the same name: only the newest run counts (#38852: a failed required-checklist, re-run green, read as failed).
+/// For a check run the newest is the one that started last, one still queued (no start yet) is newer than all. For a status, its createdAt.
+private struct RerunCase: Sendable, CustomTestStringConvertible {
+    var name: String, checks: [String], state: String
+    var testDescription: String { name }
+    static func status(_ context: String, _ state: String, at: String) -> String {
+        "{\"__typename\":\"StatusContext\",\"context\":\"\(context)\",\"state\":\"\(state)\",\"targetUrl\":\"\",\"createdAt\":\"\(at)\"}"
+    }
+    static let t1 = "2026-12-18T13:13:36Z", t2 = "2026-12-18T13:15:29Z"
+    static let all: [RerunCase] = [
+        RerunCase(name: "old fail, new pass", checks: [check("unit", "FAILURE", at: t1), check("unit", "SUCCESS", at: t2)], state: "passed"),
+        RerunCase(name: "old fail, new pass, newest listed first", checks: [check("unit", "SUCCESS", at: t2), check("unit", "FAILURE", at: t1)], state: "passed"),
+        RerunCase(name: "old pass, new fail", checks: [check("unit", "SUCCESS", at: t1), check("unit", "FAILURE", at: t2)], state: "failed"),
+        RerunCase(name: "old fail, new running", checks: [check("unit", "FAILURE", at: t1), check("unit", nil, status: "IN_PROGRESS", at: t2)], state: "running"),
+        RerunCase(name: "old fail, new queued", checks: [check("unit", "FAILURE", at: t1), check("unit", nil, status: "QUEUED")], state: "running"),
+        RerunCase(name: "two names, one fails", checks: [check("unit", "FAILURE", at: t1), check("lint", "SUCCESS", at: t2)], state: "failed"),
+        RerunCase(name: "status dupes, old error, new success", checks: [status("preview", "ERROR", at: t1), status("preview", "SUCCESS", at: t2)], state: "passed"),
+        RerunCase(name: "status dupes, old success, new failure", checks: [status("preview", "FAILURE", at: t2), status("preview", "SUCCESS", at: t1)], state: "failed"),
+    ]
+}
+
+@Test("a re-run supersedes the older run of the same check, in gh-prs and gh-builds", arguments: RerunCase.all)
+private func newestRunCounts(c: RerunCase) throws {
+    let ciItem = ["passed": ":checkmark.circle@green: passed", "failed": ":xmark.circle@red: failed", "running": ":arrow.triangle.2.circlepath@gold: running"][c.state]!
+    let row = try #require(try pill("gh-prs", search([pr(1, checks: c.checks)])).menu?.first { $0.id == "pr:o/r#1" })
+    #expect(row.detail == ciItem)
+    let build = try #require(try pill("gh-builds", buildsAnswer(prs: [c.checks], branches: [])).menu?.first { $0.id == "t:o/r#1" })
+    #expect(build.tag == buildTags[c.state])
 }

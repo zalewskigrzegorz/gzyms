@@ -92,11 +92,14 @@ private let ghStat = "def stat($st): ([$ENV.GZYMS_OPT_EVERY // \"\" | tonumber?]
 
 /// The checks of one commit, as both queries ask for them. The newest ones: a re-run adds contexts at the end, and a big repo
 /// has 100+ (the old first 30 never saw a required gate at #88). shortcut: more than 100 drops the oldest, page if that bites.
-private let checksQuery = "contexts(last:100){nodes{__typename ... on CheckRun{name status conclusion detailsUrl} ... on StatusContext{context state targetUrl}}}"
+private let checksQuery = "contexts(last:100){nodes{__typename ... on CheckRun{name status conclusion detailsUrl startedAt} ... on StatusContext{context state targetUrl createdAt}}}"
 
 /// jq: drops a pending status that waits for a person, not a machine (Redocly's "Visual review" stays PENDING until someone looks).
 /// shortcut: told apart by its name, review or approval; a real CI status with that name would stop counting as running.
 private let ciChecks = #"def ci: map(select(.state == "PENDING" and (.context // "" | test("review|approv"; "i")) | not));"#
+    /// jq: one check per name, its newest run: a failed run that was re-run green is not a failure any more (#38852).
+    /// A run with no start yet is queued, so the newest. shortcut: the same job name in two workflows counts once, add the workflow name if that bites.
+    + #"def newest: sort_by(.startedAt // .createdAt // "~") | group_by(.name // .context) | map(last);"#
 
 /// `sounds` option: kind → file in that folder, for the kinds that have one. Bash, sets `snd` (JSON).
 private let soundFiles = #"""
@@ -199,7 +202,7 @@ let ghPRs = CatalogPlugin(
     def foreign($me): (.author.login // "") as $l | (.author.__typename // "") != "Bot" and $l != $me and $l != "github-actions";
     \#(ciChecks)
     def pr($me):
-      (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // []) as $raw | ($raw | ci) as $c
+      (.commits.nodes[0].commit.statusCheckRollup.contexts.nodes // [] | newest) as $raw | ($raw | ci) as $c
       # a status that waits for a person, while GitHub blocks the merge: required, so a review is missing and CI is not done
       | (if .mergeStateStatus == "BLOCKED" then ($raw | length) - ($c | length) else 0 end) as $held
       # failed as gh-builds counts it, so a PR and its build never disagree
@@ -431,7 +434,7 @@ let ghBuilds = CatalogPlugin(
     # Modes as in gh-prs. A target is one PR or one branch, with the state of its checks.
     read -r -d '' PROG <<'JQ'
     \#(ciChecks)
-    def snap: (.contexts.nodes // [] | ci) as $c
+    def snap: (.contexts.nodes // [] | newest | ci) as $c
       | [$c[] | select((.conclusion // "" | IN("FAILURE", "TIMED_OUT", "STARTUP_FAILURE")) or (.state // "" | IN("FAILURE", "ERROR")))
          | {name: (.name // .context // "check"), url: (.detailsUrl // .targetUrl // "")}] as $f
       | {failed: ($f | unique_by(.name)),
