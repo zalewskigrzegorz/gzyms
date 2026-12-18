@@ -106,8 +106,9 @@ private let failedG = ":xmark.circle@red:", runningG = ":arrow.triangle.2.circle
     let last = try #require(r.pills.last)
     #expect(last.text == "\(fixG) 1 \(mergeG) 1 \(commentsG) 1 \(draftG) 1")
     #expect(last.tooltip == "fix 1, merge 1, comments 1, draft 1")
-    // Events, then what needs you (newest first), then the rest. PR 7's open bot thread still blocks the merge.
-    #expect((last.menu ?? []).compactMap(\.tag) == [":hand.thumbsup: review", ":checkmark.bubble: resolve", ":checkmark.bubble: resolve", ":checkmark.circle: merge", ":xmark.circle: fix",
+    // What needs you (newest first), then the rest, no event rows: the notifications above the list say what happened.
+    // PR 7's open bot thread still blocks the merge.
+    #expect((last.menu ?? []).compactMap(\.tag) == [":checkmark.bubble: resolve", ":checkmark.bubble: resolve", ":checkmark.circle: merge", ":xmark.circle: fix",
                                                            ":square.and.pencil: draft", ":lock.circle: blocked", ":hourglass: review?"])
 }
 
@@ -243,6 +244,8 @@ private func last(_ name: String, _ answer: String, values: [String: TOMLValue] 
     let last = try #require(r.pills.last)
     #expect(last.text == "\(failedG) 1 \(passedG) 1" && last.color == "red")
     #expect(last.menu?.first?.text == "Skipped, not owner/repo@branch: not a branch")
+    // The notifications say what happened, the list only what each target is now.
+    #expect(last.menu?.compactMap(\.id) == ["t:o/r#9", "t:o/r@main"])
 }
 
 // MARK: every combination, through the plugins' jq programs

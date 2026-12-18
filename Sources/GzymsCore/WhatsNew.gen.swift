@@ -177,4 +177,12 @@ The notes Gzyms shows once after an update to this version. Only the "- " lines 
 - Hitting Stop on Finder's "replace?" dialog no longer takes the file off the shelf. Only a file that really moved leaves it.
 
 """##,
+    "0.6.1": ##"""
+# 0.6.1
+
+The notes Gzyms shows once after an update to this version. Only the "- " lines are shown.
+
+- The GitHub PRs and GitHub builds popups no longer repeat their notifications as a list of events. The unread ones on top say what happened, the rows below show where each PR is now.
+
+"""##,
 ]

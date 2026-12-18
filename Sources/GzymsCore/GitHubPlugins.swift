@@ -258,9 +258,8 @@ let ghPRs = CatalogPlugin(
       "CI…": [":arrow.triangle.2.circlepath: CI runs", "gold"], MERGE: [":checkmark.circle: merge", "green"],
       draft: [":square.and.pencil: draft", "mauve"], "needs review": [":hourglass: review?", "gold"],
       blocked: [":lock.circle: blocked", "peach"]}[.action] // [.action, "overlay"];
-    def kind: {approval: [":hand.thumbsup: review", "green", "success", "info"], comment: [":bubble.left: new", "sky", "message", "info"],
-      ci_fail: [":xmark.circle: CI", "red", "fail", "warning"], ci_success: [":checkmark.circle: CI", "green", "success", "info"],
-      ci_start: [":arrow.triangle.2.circlepath: CI", "gold", "message", "info"]}[.kind];
+    def kind: {approval: ["success", "info"], comment: ["message", "info"], ci_fail: ["fail", "warning"], ci_success: ["success", "info"],
+      ci_start: ["message", "info"]}[.kind];
     def what: {approval: "approved by \(.text)", comment: "new comment", ci_fail: "CI failed: \(.text)", ci_success: "CI green",
       ci_start: "CI started"}[.kind];
     # CI notes as gh-builds sends them, only when the notify option asks (off by default: gh-builds may send them already)
@@ -276,11 +275,11 @@ let ghPRs = CatalogPlugin(
       | if $a != [] then {kind: "approval", text: ($a | join(", "))}
         elif $c.outstanding > ($p.outstanding // 0) then {kind: "comment", text: ""} else empty end;
     def notify: {notify: ({id: "\(.kind)-\(.key)-\(now | floor)", title: "\(short(true)) \(what)", body: .title, link: .url,
-      level: kind[3], sound: ($snd[.kind] // kind[2])}
+      level: kind[1], sound: ($snd[.kind] // kind[0])}
       + (if .kind | startswith("ci_") then {branch: "\(.head)@\(.branch)", row: "pr:\(.key)"} else {} end))};
     \#(ghStat)
     def render($st):
-      ($st.prs // null) as $prs | ($st.unseen // []) as $u | ($u + ($st.shown // [])) as $ev
+      ($st.prs // null) as $prs | ($st.unseen // []) as $u
       | if $prs == null then {item: ({id: "prs", text: "…", icon: "arrow.triangle.branch", color: "overlay", tooltip: "Asking GitHub…"}
           + (if $st.err then {} else {menu: [{text: "Asking GitHub…"}]} end) + stat($st))}
         else
@@ -299,9 +298,6 @@ let ghPRs = CatalogPlugin(
                    + (if $cnt == [] then [] else [{stats: [$cnt[] | {label: .s, value: "\(.n)",
                         color: {fix: "red", merge: "green", comments: "sky", draft: "mauve"}[.s]}]}] end)
                    + [{separator: true}] end)
-                + [$ev | to_entries[] | .key as $i | .value
-                   | {id: "ev\($i)", tag: kind[0], color: kind[1], text: "\(short($multi)) \(what)  \(.title)", detail: .at}]
-                + (if $ev != [] then [{separator: true}] else [] end)
                 + (if $prs == [] then [{text: "No open pull requests."}] else
                    [$prs | sort_by([(if (.draft | not) and (fixing or (.action | IN("MERGE", "resolve"))) then 0 else 1 end), -.number])[]
                     | tag as $t | {id: "pr:\(.key)", tag: $t[0], color: $t[1], text: "\(short($multi))  \(.title)", detail: detail,
@@ -313,11 +309,11 @@ let ghPRs = CatalogPlugin(
       | [.data.search.nodes[]? | select(.number != null) | pr($me)] as $prs
       # the first answer after a start is the baseline: a restart tells nothing again
       | [if $st.prs == null then empty else $prs[] as $c | ($st.prs[] | select(.key == $c.key)) as $p
-         | (event($p; $c), (ciEvent($p; $c) | select(wanted))) + ($c | {key, repo, head, branch, number, title, url}) + {at: (now | strflocaltime("%H:%M"))} end] as $new
+         | (event($p; $c), (ciEvent($p; $c) | select(wanted))) + ($c | {key, repo, head, branch, number, title, url}) end] as $new
       | ($st + {prs: $prs, err: null,
           unseen: ($new + [($st.unseen // [])[] | select(.key as $k | $new | all(.key != $k))])[:10]}) as $s
       | $s, ($new[] | notify), render($s)
-    elif $mode == "seen" then ($st + {unseen: [], shown: (($st.unseen // []) + ($st.shown // []))[:10]}) as $s | $s, render($s)
+    elif $mode == "seen" then ($st + {unseen: []}) as $s | $s, render($s)
     elif $mode == "error" then ($st + {err: $err}) as $s | $s, render($s)
     else $st, render($st) end
     JQ
@@ -329,8 +325,7 @@ let ghPRs = CatalogPlugin(
         if [ -n "${GZYMS_OPT_RIGHT_CLICK:-}" ]; then (sh -c "$GZYMS_OPT_RIGHT_CLICK" >/dev/null 2>&1 &); else open https://github.com/pulls; fi
         return
       fi
-      row=$("$JQ" -r --arg id "$2" '(if ($id | startswith("ev")) then (.unseen + .shown)[$id[2:] | tonumber]
-        else .prs[] | select("pr:\(.key)" == $id) end) // empty | [.url, .repo, .branch, (.number | tostring)] | join("\u001f")' <<< "$state")
+      row=$("$JQ" -r --arg id "$2" '(.prs[] | select("pr:\(.key)" == $id)) // empty | [.url, .repo, .branch, (.number | tostring)] | join("\u001f")' <<< "$state")
       IFS=$'\x1f' read -r url repo branch number <<< "$row"
       [ -n "$url" ] || return
       if [ "$1" != right_click ]; then open_url "$url"; return; fi
@@ -448,8 +443,7 @@ let ghBuilds = CatalogPlugin(
     def status: if .failed != [] then [":xmark.circle: failed", "red", 0, "failed"] elif .pending then [":arrow.triangle.2.circlepath: running", "gold", 1, "running"]
       elif .green then [":checkmark.circle: passed", "green", 2, "passed"] elif .checks == 0 then [":circle.dashed: no CI", "overlay", 4, "none"]
       else [":minus.circle: done", "overlay", 3, "done"] end;
-    def kind: {ci_fail: [":xmark.circle: CI", "red", "fail", "warning"], ci_success: [":checkmark.circle: CI", "green", "success", "info"],
-      ci_start: [":arrow.triangle.2.circlepath: CI", "gold", "message", "info"]}[.kind];
+    def kind: {ci_fail: ["fail", "warning"], ci_success: ["success", "info"], ci_start: ["message", "info"]}[.kind];
     def what: if .kind == "ci_fail" then "CI failed: \(.text)" elif .kind == "ci_success" then "CI green" else "CI started" end;
     def wanted: ($ENV.GZYMS_OPT_NOTIFY // "finished") as $n
       | $n == "all" or .kind == "ci_fail" or ($n != "failed" and .kind == "ci_success");
@@ -460,10 +454,10 @@ let ghBuilds = CatalogPlugin(
         elif $c.pending and ($p.pending | not) then {kind: "ci_start", text: "", url: $c.url}
         else empty end;
     def notify: {notify: {id: "\(.kind)-\(.key)-\(now | floor)", title: "\(.label) \(what)", body: .title, link: .url,
-      level: kind[3], sound: ($snd[.kind] // kind[2])}};
+      level: kind[1], sound: ($snd[.kind] // kind[0])}};
     \#(ghStat)
     def render($st):
-      ($st.targets // null) as $ts | ($st.unseen // []) as $u | ($u + ($st.shown // [])) as $ev
+      ($st.targets // null) as $ts | ($st.unseen // []) as $u
       | if $ts == null then {item: ({id: "builds", text: "…", icon: "hammer", color: "overlay", tooltip: "Asking GitHub…"}
           + (if $st.err then {} else {menu: [{text: "Asking GitHub…"}]} end) + stat($st))}
         else
@@ -482,9 +476,6 @@ let ghBuilds = CatalogPlugin(
               color: (if $fail > 0 then "red" elif $run > 0 then "gold" elif $u != [] then "sky" elif $pass > 0 then "green" else "overlay" end),
               tooltip: "\($fail) failed, \($run) running, \($pass) passed",
               menu: ([$bad[] | {text: "Skipped, not owner/repo@branch: \(.)"}]
-                + [$ev | to_entries[] | .key as $i | .value
-                   | {id: "ev\($i)", tag: kind[0], color: kind[1], text: "\(.label) \(what)  \(.title)", detail: .at}]
-                + (if $ev != [] then [{separator: true}] else [] end)
                 + (if $ts == [] then [{text: "No open pull requests."}] else
                    [$ts | sort_by(status[2])[] | status as $s | {id: "t:\(.key)", tag: $s[0], color: $s[1], text: "\(.label)  \(.title)",
                      detail: ([.failed[].name] | join(", ") | .[:40])}] end))} + stat($st))}
@@ -501,19 +492,18 @@ let ghBuilds = CatalogPlugin(
             + ($o.statusCheckRollup // {} | snap))] as $ts
       # the first answer after a start is the baseline: a restart tells nothing again
       | [if $st.targets == null then empty else $ts[] as $c | ($st.targets[] | select(.key == $c.key)) as $p
-         | event($p; $c) | select(wanted) | . + ($c | {key, label, title}) + {at: (now | strflocaltime("%H:%M"))} end] as $new
+         | event($p; $c) | select(wanted) | . + ($c | {key, label, title}) end] as $new
       | ($st + {targets: $ts, err: null,
           unseen: ($new + [($st.unseen // [])[] | select(.key as $k | $new | all(.key != $k))])[:10]}) as $s
       | $s, ($new[] | notify), render($s)
-    elif $mode == "seen" then ($st + {unseen: [], shown: (($st.unseen // []) + ($st.shown // []))[:10]}) as $s | $s, render($s)
+    elif $mode == "seen" then ($st + {unseen: []}) as $s | $s, render($s)
     elif $mode == "error" then ($st + {err: $err}) as $s | $s, render($s)
     else $st, render($st) end
     JQ
 
-    on_click() {  # event id. A row opens its failed check, or the PR or commit; an event row what it was about.
+    on_click() {  # event id. A row opens its failed check, or the PR or commit.
       local url
-      url=$("$JQ" -r --arg id "$2" '(if ($id | startswith("ev")) then (.unseen + .shown)[$id[2:] | tonumber].url
-        else .targets[] | select("t:\(.key)" == $id) | (.failed[0].url // "" | select(. != "")) // .url end) // empty' <<< "$state")
+      url=$("$JQ" -r --arg id "$2" '(.targets[] | select("t:\(.key)" == $id) | (.failed[0].url // "" | select(. != "")) // .url) // empty' <<< "$state")
       open_url "$url"
     }
 
