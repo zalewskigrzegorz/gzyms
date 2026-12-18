@@ -53,7 +53,7 @@ private func check(_ name: String, _ conclusion: String?, status: String = "COMP
     return "{\"__typename\":\"CheckRun\",\"name\":\"\(name)\",\"status\":\"\(status)\",\"conclusion\":\(c),\"detailsUrl\":\"\(url)\"}"
 }
 
-private func pr(_ n: Int, repo: String = "o/r", head: String? = nil, draft: Bool = false, mergeable: String = "MERGEABLE", review: String? = nil,
+private func pr(_ n: Int, repo: String = "o/r", head: String? = nil, draft: Bool = false, mergeable: String = "MERGEABLE", mergeState: String = "CLEAN", review: String? = nil,
                 perm: String = "WRITE", approvers: [String] = [], threads: [(resolved: Bool, last: String, bot: Bool)] = [],
                 conv: [(at: String, by: String)] = [], checks: [String]? = []) -> String {
     let reviews = approvers.map { "{\"state\":\"APPROVED\",\"author\":{\"login\":\"\($0)\"}}" }.joined(separator: ",")
@@ -62,7 +62,7 @@ private func pr(_ n: Int, repo: String = "o/r", head: String? = nil, draft: Bool
     let cv = conv.map { "{\"createdAt\":\"\($0.at)\",\"author\":{\"login\":\"\($0.by)\",\"__typename\":\"User\"}}" }.joined(separator: ",")
     let roll = checks.map { "{\"contexts\":{\"nodes\":[\($0.joined(separator: ","))]}}" } ?? "null"
     return """
-    {"number":\(n),"title":"PR \(n)","url":"https://github.com/\(repo)/pull/\(n)","isDraft":\(draft),"mergeable":"\(mergeable)",
+    {"number":\(n),"title":"PR \(n)","url":"https://github.com/\(repo)/pull/\(n)","isDraft":\(draft),"mergeable":"\(mergeable)","mergeStateStatus":"\(mergeState)",
      "reviewDecision":\(review.map { "\"\($0)\"" } ?? "null"),"headRefName":"b\(n)","headRepository":{"nameWithOwner":"\(head ?? repo)"},
      "repository":{"nameWithOwner":"\(repo)","viewerPermission":"\(perm)"},
      "latestReviews":{"nodes":[\(reviews)]},"reviewThreads":{"nodes":[\(th)]},"comments":{"nodes":[\(cv)]},
@@ -109,6 +109,12 @@ private let failedG = ":xmark.circle@red:", runningG = ":arrow.triangle.2.circle
     // Events, then what needs you (newest first), then the rest. PR 7's open bot thread still blocks the merge.
     #expect((last.menu ?? []).compactMap(\.tag) == [":hand.thumbsup: review", ":checkmark.bubble: resolve", ":checkmark.bubble: resolve", ":checkmark.circle: merge", ":xmark.circle: fix",
                                                            ":square.and.pencil: draft", ":lock.circle: blocked", ":hourglass: review?"])
+}
+
+@Test func ghPRsSaysResolveWhenOnlyOpenConversationsBlockTheMerge() throws {
+    // GitHub reports BLOCKED for an open conversation too: with CI green and no review missing, resolving it is the next step
+    let it = try last("gh-prs", search([pr(1, mergeState: "BLOCKED", threads: [(false, "me", false)], checks: [check("build", "SUCCESS")])]))
+    #expect(it.menu?.first { $0.id == "pr:o/r#1" }?.tag == ":checkmark.bubble: resolve")
 }
 
 /// The one pill and list a single answer ends in.
@@ -270,15 +276,19 @@ private func pill(_ name: String, _ answer: String, branches: [(repo: String, re
 
 /// `failed` is a check run that failed, `timedOut` one that timed out, `errored` a status that reports an error: all three are a failed CI.
 /// `cancelled` counts as passed (Greg's call), `actionRequired` is a CI that ended but is not clean: done.
-private enum CI: String, CaseIterable, Sendable { case passed, cancelled, running, failed, timedOut, errored, actionRequired, none, expected }
+/// `reviewGate` is a status that waits for a person (a review policy bot): GitHub's merge state tells whether it is required.
+private enum CI: String, CaseIterable, Sendable { case passed, cancelled, running, failed, timedOut, errored, actionRequired, none, expected, reviewGate }
 private enum Decision: String, CaseIterable, Sendable { case approved, required, changes, none }
+/// GitHub's mergeStateStatus. Only clean and unstable (a check that is not required did not pass) let you merge. Dirty is a conflict.
+private enum MergeState: String, CaseIterable, Sendable { case clean = "CLEAN", unstable = "UNSTABLE", blocked = "BLOCKED", behind = "BEHIND", dirty = "DIRTY" }
 
-/// One PR of the table: draft or not, its CI, a conflict, the review decision, a comment waiting for me.
+/// One PR of the table: draft or not, its CI, GitHub's merge state, the review decision, a comment waiting for me.
 private struct PRCase: Sendable, CustomTestStringConvertible {
-    var draft: Bool, ci: CI, conflict: Bool, decision: Decision, comments: Bool
-    var testDescription: String { "draft=\(draft) ci=\(ci) conflict=\(conflict) review=\(decision) comments=\(comments)" }
-    static let all: [PRCase] = [false, true].flatMap { d in CI.allCases.flatMap { ci in [false, true].flatMap { cf in
-        Decision.allCases.flatMap { dec in [false, true].map { cm in PRCase(draft: d, ci: ci, conflict: cf, decision: dec, comments: cm) } } } } }
+    var draft: Bool, ci: CI, merge: MergeState, decision: Decision, comments: Bool
+    var conflict: Bool { merge == .dirty }
+    var testDescription: String { "draft=\(draft) ci=\(ci) merge=\(merge) review=\(decision) comments=\(comments)" }
+    static let all: [PRCase] = [false, true].flatMap { d in CI.allCases.flatMap { ci in MergeState.allCases.flatMap { m in
+        Decision.allCases.flatMap { dec in [false, true].map { cm in PRCase(draft: d, ci: ci, merge: m, decision: dec, comments: cm) } } } } }
 
     var json: String {
         let checks: [String]
@@ -292,20 +302,26 @@ private struct PRCase: Sendable, CustomTestStringConvertible {
         case .errored: checks = ["{\"__typename\":\"StatusContext\",\"context\":\"preview\",\"state\":\"ERROR\",\"targetUrl\":\"\"}"]
         case .none: checks = []
         case .expected: checks = ["{\"__typename\":\"StatusContext\",\"context\":\"e2e-required\",\"state\":\"EXPECTED\",\"targetUrl\":\"\"}"]
+        case .reviewGate: checks = [check("build", "SUCCESS"), "{\"__typename\":\"StatusContext\",\"context\":\"review-policy/gate\",\"state\":\"PENDING\",\"targetUrl\":\"\"}"]
         }
         let review: String? = [.approved: "APPROVED", .required: "REVIEW_REQUIRED", .changes: "CHANGES_REQUESTED", .none: nil][decision]!
-        return pr(1, draft: draft, mergeable: conflict ? "CONFLICTING" : "MERGEABLE", review: review,
+        return pr(1, draft: draft, mergeable: conflict ? "CONFLICTING" : "MERGEABLE", mergeState: merge.rawValue, review: review,
                   conv: comments ? [("2026-11-01T10:00:00Z", "bob")] : [], checks: checks)
     }
 
     /// What the plugin has to print, worked out here from the rules and not from its code.
     var expected: (pill: String, color: String, tooltip: String, tag: String, tagColor: String, detail: String) {
         let failed = ci == .failed || ci == .timedOut || ci == .errored
+        // a status that waits for a person counts only when GitHub blocks the merge: then it is required, and still pending
+        let held = ci == .reviewGate && self.merge == .blocked
         let pending = ci == .running || ci == .expected
         let e2e = ci == .expected && decision != .required   // a status waits and nothing like e2e runs: someone starts it
         let changes = decision == .changes
         let fix = failed || conflict || changes || e2e
-        let merge = !draft && !fix && decision != .required && !pending
+        let review = decision == .required || held
+        // GitHub has the last word: a required check or review it still waits for blocks the merge
+        let canMerge = !fix && !review && !pending && (self.merge == .clean || self.merge == .unstable)
+        let merge = !draft && canMerge
         var states: [(String, String)] = []  // glyph, word
         if draft { states = [(draftG, "draft")] } else {
             if fix { states.append((fixG, "fix")) }
@@ -313,9 +329,11 @@ private struct PRCase: Sendable, CustomTestStringConvertible {
             if comments { states.append((commentsG, "comments")) }
         }
         let tag: (String, String) = draft ? (":square.and.pencil: draft", "mauve") : fix ? (":xmark.circle: fix", "red")
-            : decision == .required ? (":hourglass: review?", "gold") : pending ? (":arrow.triangle.2.circlepath: CI runs", "gold") : (":checkmark.circle: merge", "green")
+            : review ? (":hourglass: review?", "gold") : pending ? (":arrow.triangle.2.circlepath: CI runs", "gold")
+            : canMerge ? (":checkmark.circle: merge", "green") : (":lock.circle: blocked", "peach")
         let ciItem = [CI.passed: ":checkmark.circle@green: passed", .cancelled: ":checkmark.circle@green: passed", .actionRequired: ":minus.circle: done", .running: ":arrow.triangle.2.circlepath@gold: running", .failed: ":xmark.circle@red: failed", .timedOut: ":xmark.circle@red: failed", .errored: ":xmark.circle@red: failed",
-                      .none: ":circle.dashed: no CI", .expected: ":arrow.triangle.2.circlepath@gold: running"][ci]!
+                      .none: ":circle.dashed: no CI", .expected: ":arrow.triangle.2.circlepath@gold: running",
+                      .reviewGate: held ? ":arrow.triangle.2.circlepath@gold: running" : ":checkmark.circle@green: passed"][ci]!
         let detail = [ciItem] + (conflict ? [":exclamationmark.triangle@red: conflict"] : []) + (changes ? [":exclamationmark.circle@peach: changes requested"] : [])
             + (e2e ? [":play.circle@peach: run e2e"] : []) + (comments ? [commentsG + " comments"] : [])
         let color = states.contains { $0.1 == "fix" } ? "red" : states.contains { $0.1 == "comments" } ? "sky" : states.contains { $0.1 == "merge" } ? "green" : "overlay"
