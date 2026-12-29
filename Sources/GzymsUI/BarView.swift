@@ -902,12 +902,20 @@ public struct PluginPillView: View {
 
     public var body: some View {
         let i = pill.item, failure = pill.failure
+        let lone = i.icon == nil ? loneSymbol(i.text) : nil
         HStack(spacing: small ? 4 : 5) {
-            if let icon = i.icon { Image(systemName: icon).font(.system(size: small ? 9 : 10)) }
-            pillText(i.text, theme, size: small ? 10 : 11, color: theme.tint(i.color)).lineLimit(1).truncationMode(.tail).frame(maxWidth: small ? 110 : 160)
+            if let lone {
+                // One size for every symbol, the warning too: a pill that changes often must not move its neighbours (Greg).
+                Image(systemName: failure == nil ? lone : "exclamationmark.triangle.fill")
+                    .foregroundStyle(failure == nil ? theme.tint(i.color) : theme[\.peach])
+                    .frame(width: small ? 13 : 14, height: small ? 12 : 13)
+            } else {
+                if let icon = i.icon { Image(systemName: icon).font(.system(size: small ? 9 : 10)) }
+                pillText(i.text, theme, size: small ? 10 : 11, color: theme.tint(i.color)).lineLimit(1).truncationMode(.tail).frame(maxWidth: small ? 110 : 160)
+            }
             // an agent works on one of its rows: in the colour of the one that needs you most
             if let s = pillAgent(i) { Image(systemName: "sparkles").font(.system(size: small ? 8 : 9)).foregroundStyle(theme.tint(s.color)) }
-            if failure != nil { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: small ? 8 : 9)).foregroundStyle(theme[\.peach]) }
+            if failure != nil, lone == nil { Image(systemName: "exclamationmark.triangle.fill").font(.system(size: small ? 8 : 9)).foregroundStyle(theme[\.peach]) }
         }
         .font(.system(size: small ? 10 : 11))
         // A pill that cannot get its data greys out: its numbers are old and must not pass for fresh.
@@ -962,6 +970,11 @@ func failureSince(_ f: PluginFailure, _ tz: TimeZone) -> String {
 func pluginText(_ s: String, _ theme: Theme) -> Text { piecesText(symbolPieces(s), theme) }
 
 private func symbolPieces(_ s: String) -> [TextPiece] { textPieces(s) { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil } }
+
+/// The symbol of a text that is one `:symbol:` and nothing else.
+private func loneSymbol(_ s: String) -> String? {
+    if case .symbol(let n, nil)? = symbolPieces(s).first, symbolPieces(s).count == 1, n != spinningSymbol { n } else { nil }
+}
 
 /// The CI glyph for "running": on a pill it spins.
 private let spinningSymbol = "arrow.triangle.2.circlepath"

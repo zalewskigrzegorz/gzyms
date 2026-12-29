@@ -5,7 +5,7 @@ import Testing
 @Test func catalogManifestsParseWithTheirOptions() throws {
     for c in pluginCatalog {
         let m = try pluginManifest(toml: c.manifest, folder: c.name).get()
-        #expect(!m.options.isEmpty)
+        #expect(m.options.count == c.manifest.components(separatedBy: "[[option]]").count - 1)
     }
 }
 

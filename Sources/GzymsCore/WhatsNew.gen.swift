@@ -177,11 +177,12 @@ The notes Gzyms shows once after an update to this version. Only the "- " lines 
 - Hitting Stop on Finder's "replace?" dialog no longer takes the file off the shelf. Only a file that really moved leaves it.
 
 """##,
-    "0.6.1": ##"""
-# 0.6.1
+    "0.7.0": ##"""
+# 0.7.0
 
 The notes Gzyms shows once after an update to this version. Only the "- " lines are shown.
 
+- New plugin: `gzyms plugin add kindavim` shows the mode kindaVim is in as one letter on the bar. It follows every switch at once.
 - The GitHub PRs and GitHub builds popups no longer repeat their notifications as a list of events. The unread ones on top say what happened, the rows below show where each PR is now.
 - A check that failed and then passed on a re-run no longer shows as failed in GitHub PRs and GitHub builds. Only its newest run counts.
 

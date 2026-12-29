@@ -1,6 +1,6 @@
 {
-  "count": 113,
-  "updated": "2026-12-10",
+  "count": 114,
+  "updated": "2026-12-29",
   "features": [
     "gzyms notify command",
     "gzyms notifications command (list, dismiss, clear, JSON)",
@@ -25,6 +25,7 @@
     "GitHub pull requests plugin",
     "GitHub builds plugin",
     "Star watcher plugin (GitHub stars, a note for each new stargazer)",
+    "kindaVim plugin (its mode as one letter on the bar)",
     "Coding agents on the bar: tuios and Claude Code, the question on the agent's row",
     "Catalog plugins update themselves unless you edited them",
     "A pill that cannot get its data greys out with a warning and says what broke",
