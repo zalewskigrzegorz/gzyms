@@ -327,6 +327,57 @@ private func rgba(_ rep: NSBitmapImageRep) -> [UInt8] {
                            notes: [waits]) { _, _ in }, "plugin-menu-notes")
 }
 
+/// The kindaVim pill: a letter per mode, the warning in its place when the mode cannot be read or the plugin stopped.
+private let modePills: [(text: String, color: String, failure: PluginFailure?)] = [
+    (":i.square.fill:", "overlay", nil), (":n.square.fill:", "mauve", nil), (":v.square.fill:", "pink", nil), (":c.square.fill:", "red", nil),
+    (":w.square.fill:", "sky", nil), (":n.square.fill:", "mauve", PluginFailure(message: "Cannot read the kindaVim mode. Restart kindaVim.", since: fixedNow)),
+]
+
+private func modePill(_ m: (text: String, color: String, failure: PluginFailure?)) -> PluginPill {
+    PluginPill(plugin: "kindavim", item: PluginItem(id: "mode", text: m.text, color: m.color), failure: m.failure)
+}
+
+/// Greg: the bar must not jump. One size in every state, so nothing next to it moves.
+@MainActor @Test(arguments: [true, false]) func aPillThatIsOneSymbolKeepsItsSize(small: Bool) {
+    let sizes = modePills.map { width(PluginPillView(pill: modePill($0), small: small) { _, _ in }) }
+    #expect(Set(sizes.map { "\($0)" }).count == 1, "\(sizes)")
+}
+
+/// A mode change draws the pill again, not the workspaces next to it.
+@MainActor @Test func aModeChangeLeavesTheWorkspacesAlone() async throws {
+    @MainActor final class Count { var n = 0 }
+    let icons = Count()
+    func bar(_ m: Int) -> some View {
+        BarView(workspaces: singleDesktop(styles: GzymsConfig.defaults.workspaces, apps: ["com.apple.finder"]), small: false, notch: nil, stale: false, now: fixedNow,
+                cpu: nil, memory: nil, net: nil, battery: nil, audio: nil, icon: { _ in icons.n += 1; return nil }, pluginPills: [modePill(modePills[m])])
+            .themed(.mochaNeon).environment(\.barLayout, barLayout(left: [], right: [], plugins: ["kindavim"]))
+    }
+    let host = NSHostingView(rootView: bar(0))
+    host.frame = NSRect(x: 0, y: 0, width: 1600, height: 36)
+    host.layoutSubtreeIfNeeded()
+    try await Task.sleep(for: .milliseconds(200))
+    let first = icons.n
+    #expect(first > 0)
+    for m in 1..<modePills.count {
+        host.rootView = bar(m)
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(50))
+    }
+    #expect(icons.n == first)
+}
+
+@MainActor @Test func kindaVimPillLooks() {
+    for theme in [Theme.mochaNeon, Theme.named("catppuccin_latte")!] {
+        preview(VStack(alignment: .leading, spacing: 6) {
+            ForEach([false, true], id: \.self) { small in
+                HStack(spacing: 6) {
+                    ForEach(modePills.indices, id: \.self) { i in PluginPillView(pill: modePill(modePills[i]), small: small) { _, _ in } }
+                }
+            }
+        }.padding(8).environment(\.theme, theme), "kindavim-pills-\(theme.name)")
+    }
+}
+
 @MainActor @Test func bellWidthIsFixedForOneAndNineteen() {
     func width(_ n: Int) -> CGFloat {
         let notes = (0..<n).map { GzymsNotification(id: "\($0)", app: nil, level: .info, title: "t", subtitle: nil, body: nil,

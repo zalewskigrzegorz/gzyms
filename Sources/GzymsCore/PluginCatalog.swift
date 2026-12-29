@@ -10,7 +10,7 @@ public struct CatalogPlugin: Sendable {
     }
 }
 
-public let pluginCatalog: [CatalogPlugin] = [logWatcher, ghPRs, ghBuilds, starWatcher]
+public let pluginCatalog: [CatalogPlugin] = [logWatcher, ghPRs, ghBuilds, starWatcher, kindaVim]
 
 /// Holds the hash of the catalog files Gzyms last wrote into the folder: files that differ from it are the user's edit.
 public let catalogMarker = ".gzyms-catalog"
